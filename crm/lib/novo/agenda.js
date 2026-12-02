@@ -25,9 +25,12 @@ export const atrasadas = (negs, hoje) => abertas(negs).filter((n) => n.proximo_d
   .sort((a, b) => a.proximo_data.localeCompare(b.proximo_data));
 
 // Ícone de atividades: o que é de hoje + o que ficou para trás. Zera quando tudo foi registrado ou remarcado.
+// Card aberto sem próximo passo também é pendência: precisa de um próximo passo (ou ser marcado como perdido).
+export const semProximo = (negs) => abertas(negs).filter((n) => !n.proximo_data);
 export function contarAtividades(negs, hoje) {
   const a = abertas(negs).filter((n) => n.proximo_data && n.proximo_data <= hoje);
-  return { total: a.length, atrasadas: a.filter((n) => n.proximo_data < hoje).length };
+  const sem = semProximo(negs).length;
+  return { total: a.length + sem, atrasadas: a.filter((n) => n.proximo_data < hoje).length, semProximo: sem };
 }
 
 // Blocos que passaram do limite nos próximos dias: [{dia, bloco, n}]

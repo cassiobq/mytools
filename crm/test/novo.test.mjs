@@ -70,7 +70,7 @@ test('agenda: compromissos com hora, blocos sem hora, atividades do dia', () => 
   assert.deepEqual(d.compromissos.map((n) => n.id), ['c']);
   assert.deepEqual(d.presencial.map((n) => n.id), ['a']);
   assert.deepEqual(d.escritorio.map((n) => n.id), ['b']);
-  assert.deepEqual(contarAtividades(negs, '2026-12-03'), { total: 4, atrasadas: 1 });
+  assert.deepEqual(contarAtividades(negs, '2026-12-03'), { total: 4, atrasadas: 1, semProximo: 0 });
   const c = compromissoDe(negs[2], [{ nome: 'João', whatsapp: '64 9' }]);
   assert.equal(c.titulo, 'Reunião – C');
   assert.equal(c.inicio.getHours(), 17);
@@ -273,4 +273,22 @@ test('data do contato: hoje por padrão, dia passado ao meio-dia, hora quando in
   assert.equal(momentoDoContato('2026-12-03', '18:00', agora), agora);       // hora futura → agora
   const [, i] = opsInteracao({ id: 'n', etapa: 'captacao', mes: '2026-12-01' }, { quando: new Date(2026, 11, 1, 9, 15) });
   assert.equal(new Date(i.linha.data).getDate(), 1);
+});
+
+test('próximo dia útil; card sem próximo passo é pendência; remarcar não muda etapa nem conta como contato', async () => {
+  const { proximoDiaUtil } = await import('../lib/novo/tempo.js');
+  const { contarAtividades } = await import('../lib/novo/agenda.js');
+  const { opsRemarcar } = await import('../lib/novo/operacoes.js');
+  const { atividade } = await import('../lib/novo/painel.js');
+  assert.equal(proximoDiaUtil('2026-12-02'), '2026-12-03'); // quarta → quinta
+  assert.equal(proximoDiaUtil('2026-12-04'), '2026-12-07'); // sexta → segunda
+  assert.equal(proximoDiaUtil('2026-12-24'), '2026-12-28'); // pula o Natal e o fim de semana
+  const c = contarAtividades([neg({ id: 'a' }), neg({ id: 'b', proximo_data: '2026-12-02' }), neg({ id: 'c', status: 'perdida' })], '2026-12-02');
+  assert.deepEqual(c, { total: 2, atrasadas: 0, semProximo: 1 });
+  const ops = opsRemarcar(neg({ id: 'r', etapa: 'abordagem' }), { tipo: 'ligacao', data: '2026-12-03' }, undefined, { motivo: 'Não atendeu' });
+  assert.equal(ops[0].linha.etapa, 'abordagem');
+  assert.equal(ops[1].linha.resultado, 'adiada');
+  assert.equal(opsRemarcar(neg({ id: 'r' }), { tipo: 'ligacao', data: '2026-12-03' }).length, 1);
+  const at = atividade([], [{ negociacao_id: 'r', data: '2026-12-02T15:00:00Z', resultado: 'adiada' }, { negociacao_id: 'r', data: '2026-12-02T16:00:00Z', resultado: 'sem_avanco' }], '2026-12-01', '2026-12-31');
+  assert.equal(at.interacoes, 1);
 });

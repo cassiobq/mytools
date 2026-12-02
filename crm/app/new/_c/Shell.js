@@ -7,7 +7,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useNovo } from './Provider.js';
 import { Dialogo } from '../../componentes.js';
 import { useAviso, textoDoStatus } from '../../ui.js';
-import { contarAtividades, atrasadas, abertas } from '../../../lib/novo/agenda.js';
+import { contarAtividades, atrasadas, abertas, semProximo } from '../../../lib/novo/agenda.js';
 import { alertas } from '../../../lib/novo/coach.js';
 import { totalVeiculos } from '../../../lib/novo/funil.js';
 import { hojeISO } from '../../../lib/datas.js';
@@ -162,6 +162,14 @@ function Privado({ children }) {
       {janela === 'atividades' && (
         <Dialogo titulo={`Atividades (${ativ.total})`} onFechar={() => setJanela(null)}>
           <p className="meta">{ativ.total ? `Hoje e atrasadas${ativ.atrasadas ? ` (${ativ.atrasadas} atrasada${ativ.atrasadas > 1 ? 's' : ''})` : ''}. Some quando você registra o contato ou remarca.` : 'Dia fechado. 🎉'}</p>
+          {semProximo(negs).length > 0 && (<>
+            <h2>Sem próximo passo ({semProximo(negs).length})</h2>
+            <p className="meta">Defina um próximo passo (Remarcar) ou marque como perdida.</p>
+            <div className="nv-lista">
+              {semProximo(negs).map((n) => <Card key={n.id} n={n} mostrarEtapa onAbrir={(id) => { setJanela(null); setCardAberto(id); }} />)}
+            </div>
+            <h2>Hoje e atrasadas</h2>
+          </>)}
           <div className="nv-lista">
             {[...atr, ...doDiaEAtrasadas.filter((n) => n.proximo_data === hoje)].map((n) => (
               <Card key={n.id} n={n} mostrarEtapa onAbrir={(id) => { setJanela(null); setCardAberto(id); }} />

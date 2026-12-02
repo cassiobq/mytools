@@ -108,7 +108,7 @@ async function escolher(raiz, grupo, nome) {
   await rc.locator('#nv-anot2').fill('Mandei a cotação, vai ver com a esposa.');
   const ontem = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return iso(d); })();
   await rc.getByTestId('data-contato').fill(ontem);
-  await rc.getByRole('button', { name: '+ hora' }).click();
+  await rc.getByRole('button', { name: '+ hora', exact: true }).click();
   await rc.getByTestId('hora-contato').fill('10:30');
   await escolher(rc, 'Quando', 'Mês que vem');
   await foto(page, '03-registrar');
@@ -170,16 +170,22 @@ async function escolher(raiz, grupo, nome) {
   const rm = page.getByRole('dialog', { name: 'Remarcar' });
   assert.equal(await rm.getByLabel('Natureza do próximo passo').inputValue(), 'retorno_presencial', 'já vem preenchido');
   await rm.getByRole('group', { name: 'Etapa alcançada' }).waitFor();
-  await escolher(rm, 'Etapa alcançada', 'Diagnóstico');
+  assert.equal(await rm.getByRole('group', { name: 'Etapa alcançada' }).getByRole('button', { name: 'Diagnóstico', exact: true }).isDisabled(), true, 'etapas desativadas ao remarcar');
+  assert.equal(await rm.getByTestId('data-contato').count(), 0, 'remarcar não tem data do contato');
+  const proxUtil = (() => { const d = new Date(); do { d.setDate(d.getDate() + 1); } while ([0, 6].includes(d.getDay())); return iso(d); })();
+  assert.match(await rm.getByTestId('proximo-resumo').textContent(), new RegExp(proxUtil.split('-').reverse().join('/')), 'padrão = próximo dia útil');
   await escolher(rm, 'Quando', 'Amanhã');
+  await rm.locator('#nv-anot2').fill('Não estava, voltar amanhã.');
   await rm.getByRole('button', { name: 'Salvar remarcação' }).click();
   await esperarSalvo(page, 'Remarcação');
   const [n5b] = await rest(s, `negociacoes?id=eq.${n5.id}&select=*`);
   const amanha = (() => { const d = new Date(); d.setDate(d.getDate() + 1); return iso(d); })();
-  assert.equal(n5b.etapa, 'diagnostico');
+  assert.equal(n5b.etapa, n5.etapa, 'remarcar não muda a etapa');
   assert.equal(n5b.proximo_data, amanha);
-  assert.equal((await rest(s, `interacoes?negociacao_id=eq.${n5.id}&select=id`)).length, ints5, 'remarcar sem anotação não cria contato');
-  ok('remarcar: mesma janela do contato, preenchida; mudou a etapa e a data sem contar como contato');
+  const ints5b = await rest(s, `interacoes?negociacao_id=eq.${n5.id}&select=resultado,anotacao&order=data.desc`);
+  assert.equal(ints5b.length, ints5 + 1);
+  assert.equal(ints5b[0].resultado, 'adiada', 'o motivo fica como "Remarcado", não como contato');
+  ok('remarcar: etapas desativadas, sem data do contato, padrão no próximo dia útil; motivo guardado como "Remarcado"');
   await page.keyboard.press('Escape');
   await foto(page, '04-agenda');
 

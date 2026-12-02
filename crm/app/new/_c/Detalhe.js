@@ -19,7 +19,7 @@ import { useNovo } from './Provider.js';
 import CampoNumero from '../../CampoNumero.js';
 import Anotacao from './Anotacao.js';
 
-const RESULTADO = { criada: 'Card criado', avancou: 'Avançou', sem_avanco: 'Contato', ganha: 'Venda', perdida: 'Perdida', adiada: 'Adiada', apoio: 'Apoio' };
+const RESULTADO = { criada: 'Card criado', avancou: 'Avançou', sem_avanco: 'Contato', ganha: 'Venda', perdida: 'Perdida', adiada: 'Remarcado', apoio: 'Apoio' };
 
 export default function Detalhe({ id, onFechar, gravar, onNova }) {
   const { negs, pessoasPorId, empresasPorId, interacoesDe, config } = useNovo();

@@ -22,7 +22,7 @@ export function porNegociacao(interacoes) {
 // Atividade (interações registradas) por semana, das últimas `semanas` antes da semana de hoje.
 export function atividadeSemanal(interacoes, hoje, semanas = 4) {
   const atual = inicioDaSemana(hoje);
-  const conta = (ini) => { const fim = somarDias(ini, 7); return interacoes.filter((i) => { const d = isoDoInstante(i.data); return d >= ini && d < fim; }).length; };
+  const conta = (ini) => { const fim = somarDias(ini, 7); return interacoes.filter((i) => { const d = isoDoInstante(i.data); return d >= ini && d < fim && i.resultado !== 'adiada' && i.resultado !== 'apoio'; }).length; };
   const anteriores = [];
   for (let k = 1; k <= semanas; k++) anteriores.push(conta(somarDias(atual, -7 * k)));
   return { atual: conta(atual), anteriores, media: anteriores.reduce((a, b) => a + b, 0) / semanas };

@@ -67,10 +67,16 @@ export function opsInteracao(neg, { tipo, etapa, anotacao, bruta, privada, proxi
   ];
 }
 
-// Só remarcar o próximo passo (sem conversa).
-export function opsRemarcar(neg, proximo, dias) {
+// Remarcar: nada aconteceu (a etapa não muda). O motivo, se escrito, fica no histórico como "Remarcado" e não conta
+// como contato.
+export function opsRemarcar(neg, proximo, dias, { motivo, bruta, privada, agora = new Date() } = {}) {
   const prox = proximoDe(proximo, dias);
-  return [{ tabela: 'negociacoes', linha: { ...neg, ...prox, mes: mesDoCard(neg.mes, prox.proximo_data) } }];
+  const ops = [{ tabela: 'negociacoes', linha: { ...neg, ...prox, mes: mesDoCard(neg.mes, prox.proximo_data) } }];
+  if (limpo(motivo)) {
+    ops.push({ tabela: 'interacoes', linha: { id: novoId(), negociacao_id: neg.id, data: agora.toISOString(), tipo: neg.proximo_tipo || null,
+      etapa: neg.etapa, resultado: 'adiada', anotacao: limpo(motivo), anotacao_bruta: limpo(bruta), privada: Boolean(privada) } });
+  }
+  return ops;
 }
 
 // Venda concretizada.

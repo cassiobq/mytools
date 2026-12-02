@@ -18,6 +18,13 @@ export function rotuloMes(mesIso) {
 const FERIADOS = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'];
 export const ehDiaUtil = (iso, dias = [1, 2, 3, 4, 5]) => dias.includes(deISO(iso).getDay()) && !FERIADOS.includes(String(iso).slice(5, 10));
 
+// Próximo dia útil depois de hoje (padrão do próximo passo).
+export function proximoDiaUtil(hoje, dias) {
+  let d = somarDias(hoje, 1);
+  for (let i = 0; i < 10 && !ehDiaUtil(d, dias); i++) d = somarDias(d, 1);
+  return d;
+}
+
 // "Jogou para outro mês" → dia 1º do mês (ou o primeiro dia útil, se o 1º cair em fim de semana/feriado).
 export function primeiroDiaUtil(mesIso, dias) {
   let d = mesDe(mesIso);

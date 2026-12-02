@@ -33,6 +33,7 @@ export default function Card({ n, onAbrir, mostrarEtapa = false }) {
         {n.status === 'perdida' && <span className="tag nv-perdida">Perdida</span>}
         {n.apoio && <span className="tag nv-apoio">🙋 Apoio</span>}
         {atrasado && <span className="tag atraso">Atrasado</span>}
+        {n.status === 'aberta' && !n.proximo_data && <span className="tag atraso">Sem próximo passo</span>}
         {pendentes.has(n.id) && <span className="tag pend">Pendente</span>}
       </div>
       <div className="nv-titulo">{n.titulo}</div>

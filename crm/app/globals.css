@@ -290,3 +290,5 @@ input[type=time], input[type=month], input[type=tel] { width: 100%; font: inheri
 .nv-data-contato { display: flex; gap: 10px; align-items: flex-end; margin-top: 8px; }
 .nv-data-contato .nv-mini { flex: 1; }
 .nv-excluir { margin-top: 24px; min-height: 44px; font-weight: 600; opacity: .85; }
+.nv-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.nv-fieldset:disabled .opcao { opacity: .55; }

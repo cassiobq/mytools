@@ -14,6 +14,9 @@ até a captação digital ser validada (não automatizar antes de provar o canal
   Estratégia de **fechamento no ato**: em cada conversa tenta ir até o fim; se não fechar, o card **para na etapa mais longe**.
 - O card termina **ganho (azul-claro)** ou **perdido (rosa, com motivo)**. Cards são **do mês**: saem do quadro na virada;
   exceção (negociação longa): o consultor **leva para o mês seguinte** ou **encerra**.
+- **Próximo passo obrigatório** em card aberto (padrão: próximo dia útil); card aberto sem próximo passo conta como
+  pendência no ✅. **Remarcar** usa a janela do contato, mas sem data do contato e com as etapas desativadas (nada
+  aconteceu); o motivo fica no histórico como "Remarcado" e não conta como contato.
 - **O lead nunca morre, só a negociação.** Ao perder, pode agendar a retomada (3 ou 6 meses, vencimento do seguro, outro mês):
   o card novo já nasce no mês escolhido, **na etapa em que parou**, com a cotação (como referência) e um **resumo da negociação
   anterior** (Gemini; sem chave, resumo simples).

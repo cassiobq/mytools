@@ -45,10 +45,12 @@ export function porOrigem(negs, mes) {
   return [...m.values()].sort((a, b) => b.ganhas - a.ganhas || b.cards - a.cards);
 }
 
+export const NAO_CONTATO = ['adiada', 'apoio']; // remarcação e pedido de apoio não são contato
+
 // Atividade num intervalo [ini, fim] (inclusive): cards criados (captações), abordagens alcançadas, interações.
 export function atividade(negs, interacoes, ini, fim) {
   const dentro = (ts) => { const d = isoDoInstante(ts); return d >= ini && d <= fim; };
-  const ints = interacoes.filter((i) => dentro(i.data));
+  const ints = interacoes.filter((i) => dentro(i.data) && !NAO_CONTATO.includes(i.resultado));
   return {
     captacoes: negs.filter((n) => dentro(n.criado_em)).length,
     abordagens: new Set(ints.filter((i) => i.etapa && ordemEtapa(i.etapa) >= ordemEtapa('abordagem')).map((i) => i.negociacao_id)).size,

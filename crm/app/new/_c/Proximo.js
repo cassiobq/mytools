@@ -16,7 +16,7 @@ export function atalhosDia(hoje = hojeISO()) {
   ];
 }
 
-export default function Proximo({ valor, onChange, permitirNenhum = true, dias }) {
+export default function Proximo({ valor, onChange, permitirNenhum = false, dias }) {
   const v = valor || {};
   const hoje = hojeISO();
   const mudar = (x) => onChange({ ...v, ...x });
@@ -69,4 +69,5 @@ export default function Proximo({ valor, onChange, permitirNenhum = true, dias }
   );
 }
 
-export const proximoValido = (p) => !p || (!p.data && !p.mes) || Boolean(p.tipo);
+// Card aberto precisa de próximo passo (natureza + quando). Para tirar da agenda, marque como perdido.
+export const proximoValido = (p) => Boolean(p && p.tipo && (p.data || p.mes));
