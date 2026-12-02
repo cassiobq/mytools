@@ -41,7 +41,7 @@ export default function Detalhe({ id, onFechar, gravar, onNova }) {
       {modo === 'contato' && <FormInteracao n={n} gravar={gravar} onFechar={() => setModo(null)} />}
       {modo === 'ganhou' && <FormGanhou n={n} gravar={gravar} onFechar={() => setModo(null)} />}
       {modo === 'perdeu' && <FormPerdeu n={n} gravar={gravar} onFechar={() => setModo(null)} />}
-      {modo === 'remarcar' && <Remarcar n={n} gravar={gravar} dias={dias} onFechar={() => setModo(null)} />}
+      {modo === 'remarcar' && <FormInteracao n={n} gravar={gravar} remarcar onFechar={() => setModo(null)} />}
       {modo === 'editar' && <Editar n={n} gravar={gravar} onFechar={() => setModo(null)} />}
       {modo === 'apoio' && <Apoio n={n} gravar={gravar} onFechar={() => setModo(null)} />}
       {modo === 'excluir' && <Excluir n={n} nInteracoes={hist.length} onCancelar={() => setModo(null)} onExcluido={onFechar} />}

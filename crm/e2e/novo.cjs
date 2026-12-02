@@ -160,6 +160,27 @@ async function escolher(raiz, grupo, nome) {
   await page.goto(`${CRM_URL}/new/hoje/`);
   await page.getByTestId('bloco-presencial').getByText(nome2).waitFor({ timeout: 20000 });
   ok('agenda: retorno presencial "só com o dia" cai no bloco da manhã');
+
+  // 5b) Remarcar abre a mesma janela do contato, já preenchida; sem anotação só remarca (não vira contato).
+  const [n5] = await rest(s, `negociacoes?titulo=eq.${encodeURIComponent(nome2)}&select=*`);
+  const ints5 = (await rest(s, `interacoes?negociacao_id=eq.${n5.id}&select=id`)).length;
+  await page.getByTestId('bloco-presencial').getByText(nome2).click();
+  const det5 = page.getByRole('dialog', { name: nome2 });
+  await det5.getByRole('button', { name: 'Remarcar' }).click();
+  const rm = page.getByRole('dialog', { name: 'Remarcar' });
+  assert.equal(await rm.getByLabel('Natureza do próximo passo').inputValue(), 'retorno_presencial', 'já vem preenchido');
+  await rm.getByRole('group', { name: 'Etapa alcançada' }).waitFor();
+  await escolher(rm, 'Etapa alcançada', 'Diagnóstico');
+  await escolher(rm, 'Quando', 'Amanhã');
+  await rm.getByRole('button', { name: 'Salvar remarcação' }).click();
+  await esperarSalvo(page, 'Remarcação');
+  const [n5b] = await rest(s, `negociacoes?id=eq.${n5.id}&select=*`);
+  const amanha = (() => { const d = new Date(); d.setDate(d.getDate() + 1); return iso(d); })();
+  assert.equal(n5b.etapa, 'diagnostico');
+  assert.equal(n5b.proximo_data, amanha);
+  assert.equal((await rest(s, `interacoes?negociacao_id=eq.${n5.id}&select=id`)).length, ints5, 'remarcar sem anotação não cria contato');
+  ok('remarcar: mesma janela do contato, preenchida; mudou a etapa e a data sem contar como contato');
+  await page.keyboard.press('Escape');
   await foto(page, '04-agenda');
 
   // 6) Assistente abre e lista alertas (pode não ter nenhum).

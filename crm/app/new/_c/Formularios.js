@@ -4,8 +4,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { useTrava } from './useTrava.js';
 import { Escolha, CampoObservacao } from '../../ui.js';
-import { ETAPAS, ORIGENS, CONTEXTOS, MOTIVOS_PERDA, TIPOS, totalVeiculos } from '../../../lib/novo/funil.js';
-import { opsNovaNegociacao, opsInteracao, opsGanhou, opsPerdeu, resumoSimples, momentoDoContato } from '../../../lib/novo/operacoes.js';
+import { ETAPAS, ORIGENS, CONTEXTOS, MOTIVOS_PERDA, TIPOS, totalVeiculos, maisLonge } from '../../../lib/novo/funil.js';
+import { opsNovaNegociacao, opsInteracao, opsGanhou, opsPerdeu, resumoSimples, momentoDoContato, opsRemarcar } from '../../../lib/novo/operacoes.js';
 import { somarMeses, mesDe, rotuloMes } from '../../../lib/novo/tempo.js';
 import { blocosDe } from '../../../lib/novo/agenda.js';
 import { hojeISO } from '../../../lib/datas.js';
@@ -131,7 +131,7 @@ export function FormNova({ onFechar, gravar, base = {} }) {
   );
 }
 
-export function FormInteracao({ n, onFechar, gravar }) {
+export function FormInteracao({ n, onFechar, gravar, remarcar = false }) {
   const { config } = useNovo();
   const dias = blocosDe(config).dias;
   const tipoI = n.proximo_tipo || null; // o contato é do tipo que estava agendado (dá para corrigir no histórico)
@@ -139,24 +139,32 @@ export function FormInteracao({ n, onFechar, gravar }) {
   const [anotacao, setAnotacao] = useState('');
   const [bruta, setBruta] = useState(null);
   const [privada, setPrivada] = useState(false);
-  const [proximo, setProximo] = useState({ tipo: n.proximo_tipo || 'ligacao' });
+  // Remarcar abre esta mesma janela, já preenchida com o próximo passo atual.
+  const [proximo, setProximo] = useState(remarcar && n.proximo_data
+    ? { tipo: n.proximo_tipo || 'ligacao', data: n.proximo_data, hora: n.proximo_hora ? String(n.proximo_hora).slice(0, 5) : null }
+    : { tipo: n.proximo_tipo || 'ligacao' });
   const [dia, setDia] = useState(hojeISO());
   const [hora, setHora] = useState(null);
   const [ocupado, setOcupado] = useState(false);
   const trava = useTrava();
   const salvar = trava(async () => {
     setOcupado(true);
-    const ok = await gravar(opsInteracao(n, { tipo: tipoI, etapa, anotacao, bruta, privada, proximo, dias, quando: momentoDoContato(dia, hora) }), 'Contato');
+    // Remarcar sem anotação só atualiza o card (etapa e próximo passo) e não conta como contato.
+    const soRemarcar = remarcar && !anotacao.trim();
+    const ok = soRemarcar
+      ? await gravar(opsRemarcar({ ...n, etapa: maisLonge(n.etapa, etapa) }, proximo, dias), 'Remarcação', true)
+      : await gravar(opsInteracao(n, { tipo: tipoI, etapa, anotacao, bruta, privada, proximo, dias, quando: momentoDoContato(dia, hora) }), 'Contato');
     setOcupado(false);
     if (ok) onFechar();
   });
   return (
     <div className="nv-form">
+      {remarcar && <p className="meta">Sem anotação, só remarca (não conta como contato). Escrevendo, registra o contato também.</p>}
       <DataContato dia={dia} hora={hora} onDia={setDia} onHora={setHora} />
       <AteOnde valor={etapa} onChange={setEtapa} minimo={n.etapa} />
       <Anotacao id="nv-anot2" valor={anotacao} onChange={setAnotacao} bruta={bruta} onBruta={setBruta} privada={privada} onPrivada={setPrivada} />
       <Proximo valor={proximo} onChange={setProximo} dias={dias} />
-      <div className="salvar-fixo"><button type="button" className="btn" disabled={!proximoValido(proximo) || ocupado} onClick={salvar}>Salvar contato</button></div>
+      <div className="salvar-fixo"><button type="button" className="btn" disabled={!proximoValido(proximo) || ocupado} onClick={salvar}>{remarcar && !anotacao.trim() ? 'Salvar remarcação' : 'Salvar contato'}</button></div>
     </div>
   );
 }
