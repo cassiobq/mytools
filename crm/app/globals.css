@@ -278,3 +278,12 @@ input[type=time], input[type=month], input[type=tel] { width: 100%; font: inheri
 .nv-formal { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .nv-formal .opcao { min-height: 40px; padding: 6px 12px; }
 .nv-editar-anot { background: var(--card); border: 1px solid var(--borda); border-radius: 12px; padding: 8px; margin-top: 6px; }
+/* Formulários compactos (/new) */
+.nv-rolagem, .nv-rolagem-pai .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.nv-rolagem .opcao, .nv-rolagem-pai .chips .opcao { flex: 0 0 auto; white-space: nowrap; }
+.nv-select { width: 100%; font: inherit; font-weight: 600; padding: 12px 14px; min-height: 50px; border-radius: 12px; border: 1px solid var(--borda);
+  background: var(--card); color: var(--texto); }
+.nv-anot-cab { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
+.nv-cadeado { font: inherit; font-size: .9rem; min-height: 36px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--borda);
+  background: var(--card); color: var(--suave); margin-bottom: 6px; }
+.nv-cadeado.ativo { background: var(--aviso-bg); color: var(--aviso); border-color: var(--aviso); }

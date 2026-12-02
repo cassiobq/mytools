@@ -62,7 +62,7 @@ async function escolher(raiz, grupo, nome) {
   await dlg.getByRole('button', { name: '+ Veículo' }).click();
   await dlg.getByLabel('Descrição do veículo').fill('Onix 2021');
   await dlg.locator('#nv-anot').fill('Quer cotação do Onix, usa para trabalhar.');
-  await escolher(dlg, 'Natureza do próximo passo', '📞 Ligação');
+  await dlg.getByLabel('Natureza do próximo passo').selectOption('ligacao');
   await escolher(dlg, 'Quando', 'Amanhã');
   await foto(page, '02-nova');
   await dlg.getByRole('button', { name: 'Salvar negociação' }).click();
@@ -104,10 +104,10 @@ async function escolher(raiz, grupo, nome) {
   const det = page.getByRole('dialog', { name: nome });
   await det.getByRole('button', { name: 'Registrar contato' }).click();
   const rc = page.getByRole('dialog', { name: 'Registrar contato' });
-  await escolher(rc, 'Tipo de contato', '📞 Ligação');
   await escolher(rc, 'Etapa alcançada', 'Cotação');
   await rc.locator('#nv-anot2').fill('Mandei a cotação, vai ver com a esposa.');
   await escolher(rc, 'Quando', 'Mês que vem');
+  await foto(page, '03-registrar');
   await rc.getByRole('button', { name: 'Salvar contato' }).click();
   await esperarSalvo(page, 'Contato');
   const [n2] = await rest(s, `negociacoes?id=eq.${n1.id}&select=*`);
@@ -143,7 +143,7 @@ async function escolher(raiz, grupo, nome) {
   const dlg2 = page.getByRole('dialog', { name: 'Nova negociação' });
   await dlg2.locator('#nv-empresa').fill(nome2);
   await escolher(dlg2, 'Etapa alcançada', 'Abordagem');
-  await escolher(dlg2, 'Natureza do próximo passo', '↩️ Retorno presencial');
+  await dlg2.getByLabel('Natureza do próximo passo').selectOption('retorno_presencial');
   await escolher(dlg2, 'Quando', 'Hoje');
   await dlg2.getByRole('button', { name: 'Salvar negociação' }).click();
   await esperarSalvo(page, 'Negociação');

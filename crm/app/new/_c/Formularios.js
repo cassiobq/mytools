@@ -22,9 +22,10 @@ function AteOnde({ valor, onChange, minimo }) {
   return (
     <>
       <label className="rot">Até onde chegou</label>
-      <Escolha chips desmarcavel={false} rotulo="Etapa alcançada" valor={valor} onChange={onChange}
-        opcoes={etapasOpcoes.filter((_, i) => i >= Math.max(0, idxMin) && i < ETAPAS.length - 1)} />
-      <p className="meta">Fechou na hora? Escolha Vistoria (a venda conta quando a vistoria for feita).</p>
+      <div className="nv-rolagem-pai">
+        <Escolha chips desmarcavel={false} rotulo="Etapa alcançada" valor={valor} onChange={onChange}
+          opcoes={etapasOpcoes.filter((_, i) => i >= Math.max(0, idxMin) && i < ETAPAS.length - 1)} />
+      </div>
     </>
   );
 }
@@ -102,7 +103,6 @@ export function FormNova({ onFechar, gravar, base = {} }) {
       {origem === 'indicacao' && <input type="text" placeholder="Indicado por" value={indicado} onChange={(e) => setIndicado(e.target.value)} style={{ marginTop: 8 }} aria-label="Indicado por" />}
       <AteOnde valor={etapa} onChange={setEtapa} minimo="captacao" />
       <Veiculos valor={veiculos} onChange={setVeiculos} />
-      <label className="rot" htmlFor="nv-anot">Anotação</label>
       <Anotacao id="nv-anot" valor={anotacao} onChange={setAnotacao} bruta={bruta} onBruta={setBruta} />
       <Proximo valor={proximo} onChange={setProximo} dias={dias} />
       <div className="salvar-fixo"><button type="button" className="btn" disabled={!valido || ocupado} onClick={salvar}>Salvar negociação</button></div>
@@ -113,7 +113,7 @@ export function FormNova({ onFechar, gravar, base = {} }) {
 export function FormInteracao({ n, onFechar, gravar }) {
   const { config } = useNovo();
   const dias = blocosDe(config).dias;
-  const [tipoI, setTipoI] = useState(n.proximo_tipo || null);
+  const tipoI = n.proximo_tipo || null; // o contato é do tipo que estava agendado (dá para corrigir no histórico)
   const [etapa, setEtapa] = useState(n.etapa === 'venda' ? 'vistoria' : n.etapa);
   const [anotacao, setAnotacao] = useState('');
   const [bruta, setBruta] = useState(null);
@@ -128,12 +128,8 @@ export function FormInteracao({ n, onFechar, gravar }) {
   };
   return (
     <div className="nv-form">
-      <label className="rot">Como foi o contato</label>
-      <Escolha chips rotulo="Tipo de contato" valor={tipoI} onChange={setTipoI} opcoes={TIPOS.map((t) => ({ valor: t.valor, rotulo: `${t.ico} ${t.rotulo}` }))} />
       <AteOnde valor={etapa} onChange={setEtapa} minimo={n.etapa} />
-      <label className="rot" htmlFor="nv-anot2">Anotação</label>
-      <Anotacao id="nv-anot2" valor={anotacao} onChange={setAnotacao} bruta={bruta} onBruta={setBruta} />
-      <label className="check"><input type="checkbox" checked={privada} onChange={(e) => setPrivada(e.target.checked)} /> Só para mim (não aparece para os gestores)</label>
+      <Anotacao id="nv-anot2" valor={anotacao} onChange={setAnotacao} bruta={bruta} onBruta={setBruta} privada={privada} onPrivada={setPrivada} />
       <Proximo valor={proximo} onChange={setProximo} dias={dias} />
       <div className="salvar-fixo"><button type="button" className="btn" disabled={!proximoValido(proximo) || ocupado} onClick={salvar}>Salvar contato</button></div>
     </div>
@@ -155,7 +151,6 @@ export function FormGanhou({ n, onFechar, gravar }) {
       <Veiculos valor={veiculos} onChange={setVeiculos} />
       <label className="rot" htmlFor="nv-valor">Mensalidade total (R$)</label>
       <CampoNumero id="nv-valor" decimal min={0} vazio="nulo" valor={valor === '' ? null : valor} onChange={(n) => setValor(n ?? '')} />
-      <label className="rot" htmlFor="nv-anot3">Anotação</label>
       <Anotacao id="nv-anot3" valor={anotacao} onChange={setAnotacao} bruta={bruta} onBruta={setBruta} />
       <p className="meta">{totalVeiculos({ veiculos })} veículo(s)</p>
       <div className="salvar-fixo"><button type="button" className="btn" onClick={salvar}>Confirmar venda</button></div>
@@ -201,7 +196,6 @@ export function FormPerdeu({ n, onFechar, gravar }) {
       <label className="rot">Motivo</label>
       <Escolha chips rotulo="Motivo da perda" valor={motivo} onChange={setMotivo} opcoes={MOTIVOS_PERDA.map((m) => ({ valor: m, rotulo: m }))} />
       {motivo === 'Outro' && <input type="text" placeholder="Qual?" value={outro} onChange={(e) => setOutro(e.target.value)} style={{ marginTop: 8 }} aria-label="Outro motivo" />}
-      <label className="rot" htmlFor="nv-anot4">Anotação</label>
       <Anotacao id="nv-anot4" valor={anotacao} onChange={setAnotacao} bruta={bruta} onBruta={setBruta} />
       <label className="rot">Agendar nova negociação?</label>
       <div className="chips">

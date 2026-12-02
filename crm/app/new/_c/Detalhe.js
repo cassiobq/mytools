@@ -189,9 +189,8 @@ function EditarAnotacao({ i, gravar, onFechar }) {
   const [privada, setPrivada] = useState(Boolean(i.privada));
   return (
     <div className="nv-editar-anot">
-      <Anotacao id={`ed-${i.id}`} valor={texto} onChange={setTexto} bruta={bruta} onBruta={setBruta} />
+      <Anotacao id={`ed-${i.id}`} valor={texto} onChange={setTexto} bruta={bruta} onBruta={setBruta} privada={privada} onPrivada={setPrivada} />
       {i.anotacao_bruta && <details className="meta"><summary>Ver transcrição original</summary>{i.anotacao_bruta}</details>}
-      <label className="check"><input type="checkbox" checked={privada} onChange={(e) => setPrivada(e.target.checked)} /> Só para mim</label>
       <div className="acoes">
         <button type="button" className="btn" onClick={async () => { if (await gravar(opsEditarAnotacao(i, { anotacao: texto, privada }), 'Anotação', true)) onFechar(); }}>Salvar anotação</button>
         <button type="button" className="btn sec" onClick={onFechar}>Cancelar</button>
