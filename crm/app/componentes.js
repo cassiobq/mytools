@@ -28,7 +28,7 @@ export function linkWhats(n) {
   return `https://wa.me/${d.startsWith('55') && d.length > 11 ? d : `55${d}`}`;
 }
 
-export function CardLead({ lead, pendente, esfriando = null, tentativas = 0, children }) {
+export function CardLead({ lead, pendente, esfriando = null, tentativas = 0, marcarSemAgenda = false, children }) {
   const hoje = hojeISO();
   const atrasado = estaNaAgenda(lead, hoje) && lead.data_proximo_passo < hoje;
   const dias = atrasado ? Math.round((new Date(hoje) - new Date(lead.data_proximo_passo)) / 86400000) : 0;
@@ -45,6 +45,7 @@ export function CardLead({ lead, pendente, esfriando = null, tentativas = 0, chi
         {atrasado && <span className="tag atraso">Atrasado {dias} {dias === 1 ? 'dia' : 'dias'}</span>}
         {esfriando && <span className="tag esfria">Esfriando · {esfriando} dias sem contato</span>}
         {tentativas >= 3 && <span className="tag atraso">{tentativas} tentativas sem decisor</span>}
+        {marcarSemAgenda && !lead.arquivado && !lead.data_proximo_passo && <span className="tag pend">Sem agendamento</span>}
         {pendente && <span className="tag pend">Pendente</span>}
         {lead.arquivado && <span className="tag arq">Arquivada</span>}
       </div>

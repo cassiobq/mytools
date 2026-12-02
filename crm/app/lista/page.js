@@ -13,6 +13,7 @@ import { pesquisaDoLead, opsEditarLead } from '../../lib/pesquisa.js';
 import { opsArquivar, opsReativar, EVENTOS, rotuloEtapa } from '../../lib/etapas.js';
 import { gerarXLSX } from '../../lib/xlsx.js';
 import { hojeISO } from '../../lib/datas.js';
+import { ATALHOS_PERIODO, periodoDoFiltro, noPeriodo, semAgendamento } from '../../lib/filtroData.js';
 import Relatorio, { baixarArquivo } from './Relatorio.js';
 
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -45,6 +46,8 @@ export default function Empresas() {
   const [busca, setBusca] = useState('');
   const [filtro, setFiltro] = useState('ativas');
   const [veic, setVeic] = useState(null);
+  const [quando, setQuando] = useState('mes'); // período: Este mês por padrão
+  const [datas, setDatas] = useState({ de: '', ate: '' });
   const [editando, setEditando] = useState(null);
   const [historico, setHistorico] = useState(null);
   const [contato, setContato] = useState(null);
@@ -52,12 +55,16 @@ export default function Empresas() {
   const [aviso, mostrar] = useAviso();
   const [compromisso, setCompromisso] = useState(null);
 
+  const hoje = hojeISO();
+  const periodo = periodoDoFiltro(quando, datas, hoje);
   const filtrados = useMemo(() => {
     const q = norm(busca);
     return leads.filter((l) => passaFiltro(l, filtro)
+      && noPeriodo(l, periodo, hoje)
       && (veic == null || (veic === 4 ? l.n_veiculos >= 4 : l.n_veiculos === veic))
       && (!q || norm(`${l.empresa} ${l.cidade} ${l.decisor_nome} ${l.seguradora} ${l.indicado_por} ${l.observacao}`).includes(q)));
-  }, [leads, busca, filtro, veic]);
+  }, [leads, busca, filtro, veic, periodo?.de, periodo?.ate, hoje]); // eslint-disable-line react-hooks/exhaustive-deps
+  const nSemAgenda = filtrados.filter((l) => !l.arquivado && semAgendamento(l)).length;
 
   const gravar = async (ops, oQue, feminino = false) => {
     try {
@@ -81,6 +88,23 @@ export default function Empresas() {
     <main>
       <h1>Empresas</h1>
       <input type="search" placeholder="Buscar por empresa, cidade, decisor, seguradora…" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar" />
+      <div className="chips" role="group" aria-label="Período" style={{ margin: '10px 0 6px' }}>
+        {ATALHOS_PERIODO.map((a) => <button key={a.valor} type="button" className="opcao" aria-pressed={quando === a.valor} onClick={() => setQuando(a.valor)}>{a.rotulo}</button>)}
+      </div>
+      {quando === 'datas' && (
+        <>
+          <div className="periodo">
+            <label><span className="rot">De</span>
+              <input type="date" value={datas.de} max={datas.ate || undefined} onChange={(e) => setDatas({ ...datas, de: e.target.value })} aria-label="Data início" />
+            </label>
+            <span className="seta" aria-hidden="true">→</span>
+            <label><span className="rot">Até</span>
+              <input type="date" value={datas.ate} min={datas.de || undefined} onChange={(e) => setDatas({ ...datas, ate: e.target.value })} aria-label="Data fim" />
+            </label>
+          </div>
+          {!periodo && <p className="meta">Escolha as duas datas (a de início antes da de fim). Enquanto isso, mostra tudo.</p>}
+        </>
+      )}
       <div className="chips" role="group" aria-label="Filtro" style={{ margin: '10px 0 6px' }}>
         {FILTROS.map((f) => <button key={f.valor} type="button" className="opcao" aria-pressed={filtro === f.valor} onClick={() => setFiltro(f.valor)}>{f.rotulo}</button>)}
       </div>
@@ -91,10 +115,15 @@ export default function Empresas() {
         <button type="button" className="btn sec" onClick={exportar}>Exportar XLSX</button>
         <button type="button" className="btn sec" onClick={() => setRelatorio(true)}>Gerar relatório</button>
       </div>
-      <p className="meta">{filtrados.length} de {leads.length} empresa{leads.length === 1 ? '' : 's'} · a exportação leva só as filtradas</p>
+      <p className="meta" data-testid="resumo-filtro">
+        {periodo ? <strong>{periodo.rotulo}: </strong> : null}
+        {filtrados.length} de {leads.length} empresa{leads.length === 1 ? '' : 's'}
+        {nSemAgenda ? ` (${nSemAgenda} sem agendamento)` : ''} · a exportação leva só as filtradas
+      </p>
+      {periodo && <p className="meta">Mostra o que tem atividade marcada no período, os atrasados e quem está sem agendamento.</p>}
       {!filtrados.length && <p className="vazio">Nenhuma empresa encontrada.</p>}
       {filtrados.map((l) => (
-        <CardLead key={l.id} lead={l} pendente={pendentes.has(l.id)}>
+        <CardLead key={l.id} lead={l} pendente={pendentes.has(l.id)} marcarSemAgenda>
           <div className="acoes">
             {podeRegistrarContato(l) && <button type="button" className="btn" onClick={() => setContato(l)}>Registrar contato</button>}
             {(l.bandeira || l.etapa === 'perdido') && !l.arquivado && (
