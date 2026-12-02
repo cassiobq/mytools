@@ -4,6 +4,7 @@
 import { useMemo, useState } from 'react';
 import { useNovo } from '../_c/Provider.js';
 import { useUI } from '../_c/Shell.js';
+import CampoNumero from '../../CampoNumero.js';
 import { Escolha, CampoObservacao } from '../../ui.js';
 import { DESPESAS, despesa, reais, despesasDoPeriodo, fimDoMes } from '../../../lib/novo/painel.js';
 import { novoId } from '../../../lib/novo/operacoes.js';
@@ -37,7 +38,7 @@ export default function Diario() {
       <h1>Diário</h1>
       <Escolha chips desmarcavel={false} rotulo="Tipo" valor={tipo} onChange={setTipo} opcoes={DESPESAS.map((d) => ({ valor: d.valor, rotulo: `${d.ico} ${d.rotulo}` }))} />
       <div className="linha" style={{ marginTop: 10 }}>
-        {!ehAtividade && <label className="nv-mini">Valor (R$)<input type="text" inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} data-testid="valor-despesa" /></label>}
+        {!ehAtividade && <label className="nv-mini">Valor (R$)<CampoNumero decimal min={0} vazio="nulo" valor={valor === '' ? null : valor} onChange={(n) => setValor(n ?? '')} data-testid="valor-despesa" /></label>}
         <label className="nv-mini">Dia<input type="date" value={data} max={hoje} onChange={(e) => setData(e.target.value || hoje)} /></label>
       </div>
       <label className="nv-mini" style={{ marginTop: 8 }}>Cidade<input type="text" value={cidade} onChange={(e) => setCidade(e.target.value)} placeholder="Ex.: Caçu" /></label>

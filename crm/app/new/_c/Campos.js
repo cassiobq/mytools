@@ -6,6 +6,7 @@ import { linkValido } from '../../../lib/novo/cotacao.js';
 import { reais } from '../../../lib/novo/painel.js';
 import { formatarData } from '../../../lib/datas.js';
 import { useNovo } from './Provider.js';
+import CampoNumero from '../../CampoNumero.js';
 
 // Lista livre de veículos: muda à vontade durante a negociação (começa com 5, termina com 3 ou 7).
 export function Veiculos({ valor, onChange }) {
@@ -17,7 +18,7 @@ export function Veiculos({ valor, onChange }) {
       {lista.map((v, i) => (
         <div key={v.id || i} className="nv-veic">
           <input type="text" placeholder="Ex.: Onix 2021, Frota de caminhões" value={v.descricao || ''} onChange={(e) => mudar(i, 'descricao', e.target.value)} aria-label="Descrição do veículo" />
-          <input type="number" min="1" inputMode="numeric" className="nv-qtd" value={v.qtd ?? 1} onChange={(e) => mudar(i, 'qtd', e.target.value ? Number(e.target.value) : 1)} aria-label="Quantidade" />
+          <CampoNumero min={1} className="nv-qtd" valor={v.qtd ?? 1} onChange={(n) => mudar(i, 'qtd', n)} aria-label="Quantidade" />
           <button type="button" className="opcao nv-tipo" onClick={() => mudar(i, 'tipo', v.tipo === 'empresa' ? 'pessoal' : 'empresa')}>{v.tipo === 'empresa' ? 'Empresa' : 'Pessoal'}</button>
           <button type="button" className="fechar" aria-label="Tirar veículo" onClick={() => onChange(lista.filter((_, k) => k !== i))}>×</button>
         </div>

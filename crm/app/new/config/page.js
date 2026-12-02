@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useNovo } from '../_c/Provider.js';
 import { useUI } from '../_c/Shell.js';
+import CampoNumero from '../../CampoNumero.js';
 import { BLOCOS_PADRAO, blocosDe } from '../../../lib/novo/agenda.js';
 import { opsNovaAcao } from '../../../lib/acoes.js';
 import { PASSAGENS, TAXAS_PADRAO, taxasDe, metasPorEtapa, metaPlacas, conversaoTotal } from '../../../lib/novo/metas.js';
@@ -25,7 +26,8 @@ export default function Config() {
     setBlocos(blocosDe(config));
     setMetas(config?.metas || {});
     setFrio(config?.dias_esfriando || 7);
-  }, [config]);
+    // Só quando a configuração salva muda de verdade (não a cada sincronização), para não desfazer o que está sendo editado.
+  }, [config?.id, config?.atualizado_em]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     (async () => {
       if (!('serviceWorker' in navigator) || !('PushManager' in window)) { setPush('indisponível'); return; }
@@ -41,7 +43,7 @@ export default function Config() {
   const salvar = () => gravar([{ tabela: 'config_new', linha: linhaCfg() }], 'Configuração', true);
   const t = taxasDe(metas);
   const alvo = metasPorEtapa(metas);
-  const mudarTaxa = (para, pct) => setMetas({ ...metas, taxas: { ...t, [para]: pct === '' ? null : Math.min(100, Math.max(1, Number(pct))) / 100 } });
+  const mudarTaxa = (para, pct) => setMetas((m) => ({ ...m, taxas: { ...taxasDe(m), [para]: pct / 100 } }));
   const faixa = (k, i) => (
     <input type="time" value={blocos[k][i]} onChange={(e) => { const f = [...blocos[k]]; f[i] = e.target.value; setBlocos({ ...blocos, [k]: f }); }} aria-label={`${k} ${i ? 'fim' : 'início'}`} />
   );
@@ -76,14 +78,14 @@ export default function Config() {
 
       <h2>Meta do mês</h2>
       <label className="rot" htmlFor="cfg-placas">Vendas concretizadas (placas)</label>
-      <input id="cfg-placas" type="number" min="0" inputMode="numeric" value={metaPlacas(metas) || ''} data-testid="meta-placas"
-        onChange={(e) => { const { vendas, veiculos, captacoes, abordagens, ...resto } = metas; setMetas({ ...resto, placas: e.target.value === '' ? null : Number(e.target.value) }); }} />
+      <CampoNumero id="cfg-placas" min={0} vazio="nulo" valor={metaPlacas(metas) || null} data-testid="meta-placas"
+        onChange={(n) => { const { vendas, veiculos, captacoes, abordagens, ...resto } = metas; setMetas({ ...resto, placas: n }); }} />
       <p className="meta">As outras metas são calculadas de trás para frente pelas taxas abaixo.</p>
       <label className="rot">Taxa de conversão de cada passagem</label>
       {PASSAGENS.map((p) => (
         <div key={p.para} className="nv-taxa">
           <span>{p.rotulo}</span>
-          <input type="number" min="1" max="100" inputMode="numeric" value={Math.round(t[p.para] * 100)} onChange={(e) => mudarTaxa(p.para, e.target.value)} aria-label={`Taxa ${p.rotulo}`} />
+          <CampoNumero min={1} max={100} valor={Math.round(t[p.para] * 100)} onChange={(n) => mudarTaxa(p.para, n)} aria-label={`Taxa ${p.rotulo}`} />
           <span>%</span>
         </div>
       ))}
@@ -113,9 +115,9 @@ export default function Config() {
       <div className="linha">{faixa('escritorio', 0)}<span style={{ flex: '0 0 auto' }}>às</span>{faixa('escritorio', 1)}</div>
       <div className="nv-grade" style={{ marginTop: 8 }}>
         <label className="nv-mini">Limite por bloco (dia cheio)
-          <input type="number" min="1" value={blocos.limite} onChange={(e) => setBlocos({ ...blocos, limite: Number(e.target.value) || 8 })} /></label>
+          <CampoNumero min={1} valor={blocos.limite} onChange={(n) => setBlocos((b) => ({ ...b, limite: n }))} /></label>
         <label className="nv-mini">Esfriando após (dias)
-          <input type="number" min="1" max="90" value={frio} onChange={(e) => setFrio(e.target.value)} /></label>
+          <CampoNumero min={1} max={90} valor={frio} onChange={setFrio} /></label>
       </div>
       <button type="button" className="btn" style={{ marginTop: 12 }} onClick={salvar}>Salvar metas e blocos</button>
 

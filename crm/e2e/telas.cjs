@@ -89,9 +89,9 @@ const lead = async (s, empresa) => (await rest(s, `leads?empresa=eq.${encodeURIC
   const livres = page.getByRole('group', { name: 'Horários livres: Data e hora da reunião' });
   await livres.waitFor({ timeout: 15000 });
   const slots = await livres.getByRole('button').allTextContents();
-  assert.ok(slots.length > 0 && slots.every((x) => /^(09|10|11|14|15|16)h00$/.test(x)), slots.join(','));
+  assert.ok(slots.length > 0 && slots.every((x) => /^(09|10|11|14|15|16)h(00|30)$/.test(x)), slots.join(','));
   await livres.getByRole('button').first().click();
-  const horaB = `${slots[0].slice(0, 2)}:00`;
+  const horaB = slots[0].replace('h', ':'); // agenda em blocos de 30 min (desde 16/11)
   await foto(page, '1-registrar');
   await salvarVisita(page);
   assert.equal((await lead(s, B))[0].etapa, 'mql');
@@ -163,6 +163,7 @@ const lead = async (s, empresa) => (await rest(s, `leads?empresa=eq.${encodeURIC
 
   // Empresas: filtro 🚩 e reativar.
   await page.goto(`${CRM_URL}/lista/`);
+  await page.getByRole('group', { name: 'Período' }).getByRole('button', { name: 'Tudo', exact: true }).click(); // a tela abre em "Este mês" (02/12)
   await escolher(page, 'Filtro', '🚩 Fora do perfil');
   await page.getByLabel('Buscar').fill(C);
   const cardC = page.locator('article', { hasText: C });
@@ -207,6 +208,7 @@ const lead = async (s, empresa) => (await rest(s, `leads?empresa=eq.${encodeURIC
 
   // Exportar XLSX (filtro Todas): linhas = empresas.
   await page.goto(`${CRM_URL}/lista/`);
+  await page.getByRole('group', { name: 'Período' }).getByRole('button', { name: 'Tudo', exact: true }).click(); // a tela abre em "Este mês" (02/12)
   await escolher(page, 'Filtro', 'Todas');
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Exportar XLSX' }).click()]);
   const ExcelJS = require(require.resolve('exceljs', { paths: [`${__dirname}/..`] }));

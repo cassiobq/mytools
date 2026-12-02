@@ -209,3 +209,18 @@ test('metas: só a de placas; o resto sai das taxas de cada passagem', async () 
   assert.equal(r.abordagem, 1);
   assert.equal(r.diagnostico, 0.5);
 });
+
+test('campos de número: digitação livre, correção ao sair do campo', async () => {
+  const { lerNumero, corrigirNumero } = await import('../lib/numero.js');
+  assert.equal(lerNumero('12,5'), 12.5);
+  assert.equal(lerNumero('1.234,56'), 1234.56);
+  assert.equal(lerNumero(''), null);
+  assert.equal(lerNumero('abc'), null);
+  const taxa = { min: 1, max: 100 };
+  assert.equal(corrigirNumero('', taxa), 1);       // vazio → 1
+  assert.equal(corrigirNumero('750', taxa), 100);  // acima → 100
+  assert.equal(corrigirNumero('0', taxa), 1);
+  assert.equal(corrigirNumero('35', taxa), 35);
+  assert.equal(corrigirNumero('', { min: 0, vazio: 'nulo' }), null); // opcional continua vazio
+  assert.equal(corrigirNumero('93,656', { min: 0, decimal: true }), 93.66);
+});

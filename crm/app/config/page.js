@@ -2,6 +2,7 @@
 // Metas mensais (a semana é ÷ 4), cadência padrão dos follow-ups e o alerta de "esfriando".
 import { useEffect, useState } from 'react';
 import { useApp } from '../AppProvider.js';
+import CampoNumero from '../CampoNumero.js';
 import { useAviso, textoDoStatus } from '../ui.js';
 import { ETAPAS_META, ROTULO_META, UNIDADE_META, taxasDasMetas } from '../../lib/painel.js';
 import { CADENCIA_PADRAO, TIPOS_PROXIMO, cadencia } from '../../lib/etapas.js';
@@ -76,7 +77,7 @@ export default function Configuracoes() {
         {ETAPAS_META.map((k) => (
           <div key={k} className="linha" style={{ marginTop: 10 }}>
             <label htmlFor={`meta-${k}`} style={{ fontWeight: 600 }}>{ROTULO_META[k]}<span className="taxa">{UNIDADE_META[k]}</span></label>
-            <input id={`meta-${k}`} type="number" inputMode="numeric" min="0" value={f[k]} onChange={setMeta(k)} style={{ flex: '0 0 30%' }} />
+            <CampoNumero id={`meta-${k}`} min={0} vazio="nulo" valor={f[k] === '' || f[k] == null ? null : Number(f[k])} onChange={(n) => setF((a) => ({ ...a, [k]: n == null ? '' : String(n) }))} style={{ flex: '0 0 30%' }} />
             <span className="meta" style={{ flex: '0 0 26%' }}>{num(f[k]) ? `${(num(f[k]) / 4).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}/sem.` : ''}</span>
           </div>
         ))}
@@ -89,16 +90,16 @@ export default function Configuracoes() {
         {Object.keys(CADENCIA_PADRAO).map((k) => (
           <div key={k} className="linha" style={{ marginTop: 10 }}>
             <label htmlFor={`cad-${k}`} style={{ fontWeight: 600 }}>{TIPOS_PROXIMO[k]}</label>
-            <input id={`cad-${k}`} type="number" inputMode="numeric" min="1" max="60" value={f.cadencia[k]}
-              onChange={(e) => setF((a) => ({ ...a, cadencia: { ...a.cadencia, [k]: e.target.value } }))} style={{ flex: '0 0 30%' }} />
+            <CampoNumero id={`cad-${k}`} min={1} max={60} valor={f.cadencia[k] === '' ? null : Number(f.cadencia[k])}
+              onChange={(n) => setF((a) => ({ ...a, cadencia: { ...a.cadencia, [k]: String(n) } }))} style={{ flex: '0 0 30%' }} />
           </div>
         ))}
 
         <h2>Alerta de “esfriando”</h2>
         <div className="linha">
           <label htmlFor="dias-esfriando" style={{ fontWeight: 600 }}>MQL/SQL/Venda sem contato há mais de (dias)</label>
-          <input id="dias-esfriando" type="number" inputMode="numeric" min="1" max="90" value={f.dias_esfriando}
-            onChange={(e) => setF((a) => ({ ...a, dias_esfriando: e.target.value }))} style={{ flex: '0 0 30%' }} />
+          <CampoNumero id="dias-esfriando" min={1} max={90} valor={f.dias_esfriando === '' ? null : Number(f.dias_esfriando)}
+            onChange={(n) => setF((a) => ({ ...a, dias_esfriando: String(n) }))} style={{ flex: '0 0 30%' }} />
         </div>
 
         <button className="btn" style={{ marginTop: 18 }}>Salvar configurações</button>

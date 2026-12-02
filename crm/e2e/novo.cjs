@@ -164,6 +164,18 @@ async function escolher(raiz, grupo, nome) {
   await page.getByTestId('meta-placas').fill('15');
   await page.getByTestId('metas-calculadas').getByRole('row', { name: /Captação\s+189/ }).waitFor();
   ok('meta só de placas: 15 placas → 189 captações pelas taxas padrão');
+  const taxa = page.getByLabel('Taxa Abordagem → Diagnóstico');
+  await taxa.fill('');
+  await taxa.pressSequentially('750');
+  assert.equal(await taxa.inputValue(), '750', 'digitação livre (não corrige enquanto digita)');
+  await taxa.blur();
+  assert.equal(await taxa.inputValue(), '100');
+  await taxa.fill('');
+  await taxa.blur();
+  assert.equal(await taxa.inputValue(), '1');
+  await page.getByRole('button', { name: 'Voltar ao padrão' }).click();
+  assert.equal(await taxa.inputValue(), '70');
+  ok('campo de número: digita livre; ao sair, 750 → 100 e vazio → 1');
   await page.getByRole('button', { name: 'Salvar metas e blocos' }).click();
   await esperarSalvo(page, 'Configuração');
   if (!(await page.getByTestId('link-gestor').count())) {

@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Escolha, CampoObservacao } from './ui.js';
 import CampoData from './CampoData.js';
+import CampoNumero from './CampoNumero.js';
 import { useApp } from './AppProvider.js';
 import { analisar, opcoesSegurados, MOTIVOS_SEM_SEGURO, NOTA_SATISFEITO } from '../lib/pesquisa.js';
 import { rotuloEtapa } from '../lib/etapas.js';
@@ -129,7 +130,7 @@ export default function Pesquisa({ inicial, onSalvar, modo = 'abordagem', lead =
           <Escolha rotulo="Veículos" opcoes={VEICULOS} valor={f.veiculos} onChange={(v) => mudar({ veiculos: v, segurados: null, segurados_qtd: '' })} />
           {f.veiculos === '4+' && (<>
             <label className="rot" htmlFor="veiculos_qtd">Quantos? (opcional)</label>
-            <input id="veiculos_qtd" type="number" inputMode="numeric" min="4" value={f.veiculos_qtd} onChange={(e) => mudar({ veiculos_qtd: e.target.value, segurados: null })} />
+            <CampoNumero id="veiculos_qtd" min={4} vazio="nulo" valor={f.veiculos_qtd === '' || f.veiculos_qtd == null ? null : Number(f.veiculos_qtd)} onChange={(n) => mudar({ veiculos_qtd: n == null ? '' : String(n), segurados: null })} />
           </>)}
           {nV === 0 && <p className="dica perigo">🚩 Fora do perfil (sem veículos). Fica registrada, sem retorno.</p>}
 
@@ -138,7 +139,7 @@ export default function Pesquisa({ inicial, onSalvar, modo = 'abordagem', lead =
             <Escolha rotulo="Segurados" opcoes={opcSeg} valor={f.segurados} onChange={set('segurados')} />
             {f.segurados === '4+' && nV > 4 && (<>
               <label className="rot" htmlFor="segurados_qtd">Quantos? (opcional, até {nV})</label>
-              <input id="segurados_qtd" type="number" inputMode="numeric" min="4" max={nV} value={f.segurados_qtd} onChange={(e) => set('segurados_qtd')(e.target.value)} />
+              <CampoNumero id="segurados_qtd" min={4} max={nV} vazio="nulo" valor={f.segurados_qtd === '' || f.segurados_qtd == null ? null : Number(f.segurados_qtd)} onChange={(n) => set('segurados_qtd')(n == null ? '' : String(n))} />
             </>)}
           </>)}
 

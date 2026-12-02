@@ -15,6 +15,7 @@ import { CotacaoLink, ResumoCotacao, Veiculos } from './Campos.js';
 import Proximo, { proximoValido } from './Proximo.js';
 import { descreverProximo } from './Card.js';
 import { useNovo } from './Provider.js';
+import CampoNumero from '../../CampoNumero.js';
 
 const RESULTADO = { criada: 'Card criado', avancou: 'Avançou', sem_avanco: 'Contato', ganha: 'Venda', perdida: 'Perdida', adiada: 'Adiada', apoio: 'Apoio' };
 
@@ -150,7 +151,7 @@ function Editar({ n, gravar, onFechar }) {
       <Escolha chips desmarcavel={false} rotulo="Contexto" valor={contexto} onChange={setContexto} opcoes={CONTEXTOS} />
       <Veiculos valor={veiculos} onChange={setVeiculos} />
       <label className="rot" htmlFor="ed-valor">Mensalidade total (R$)</label>
-      <input id="ed-valor" type="number" inputMode="decimal" step="0.01" value={valor} onChange={(e) => setValor(e.target.value)} />
+      <CampoNumero id="ed-valor" decimal min={0} vazio="nulo" valor={valor === '' ? null : valor} onChange={(n) => setValor(n ?? '')} />
       <div className="salvar-fixo"><button type="button" className="btn" onClick={salvar}>Salvar</button></div>
     </div>
   );

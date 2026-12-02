@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Escolha, CampoObservacao } from './ui.js';
 import CampoData from './CampoData.js';
+import CampoNumero from './CampoNumero.js';
 import { ACOES, MOTIVOS_PERDA, faltaNoFollowup, rotuloEtapa } from '../lib/etapas.js';
 
 export default function FormEtapa({ lead, onSalvar }) {
@@ -29,7 +30,7 @@ export default function FormEtapa({ lead, onSalvar }) {
 
       {acao?.veiculos && (<>
         <label className="rot" htmlFor="veiculos-acao">{acao.veiculos}</label>
-        <input id="veiculos-acao" type="number" inputMode="numeric" min="1" value={c.veiculos} onChange={(e) => set('veiculos')(e.target.value)} />
+        <CampoNumero id="veiculos-acao" min={1} valor={c.veiculos === '' || c.veiculos == null ? null : Number(c.veiculos)} onChange={(n) => set('veiculos')(String(n))} />
       </>)}
       {acao?.proxima && (
         <CampoData id="data-acao" tipo={acao.proxima} excetoId={lead.id}

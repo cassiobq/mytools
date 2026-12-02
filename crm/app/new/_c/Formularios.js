@@ -11,6 +11,7 @@ import { hojeISO } from '../../../lib/datas.js';
 import Proximo, { proximoValido } from './Proximo.js';
 import { Veiculos } from './Campos.js';
 import { useNovo } from './Provider.js';
+import CampoNumero from '../../CampoNumero.js';
 
 const etapasOpcoes = ETAPAS.map((e) => ({ valor: e.valor, rotulo: e.rotulo }));
 
@@ -149,7 +150,7 @@ export function FormGanhou({ n, onFechar, gravar }) {
       <p className="dica ok">Venda concretizada (vistoria feita). O card fica azul-claro e sai do quadro na virada do mês.</p>
       <Veiculos valor={veiculos} onChange={setVeiculos} />
       <label className="rot" htmlFor="nv-valor">Mensalidade total (R$)</label>
-      <input id="nv-valor" type="number" inputMode="decimal" step="0.01" value={valor} onChange={(e) => setValor(e.target.value)} />
+      <CampoNumero id="nv-valor" decimal min={0} vazio="nulo" valor={valor === '' ? null : valor} onChange={(n) => setValor(n ?? '')} />
       <label className="rot" htmlFor="nv-anot3">Anotação</label>
       <CampoObservacao id="nv-anot3" valor={anotacao} onChange={setAnotacao} />
       <p className="meta">{totalVeiculos({ veiculos })} veículo(s)</p>

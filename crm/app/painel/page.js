@@ -4,6 +4,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useApp } from '../AppProvider.js';
+import CampoNumero from '../CampoNumero.js';
 import { hojeISO, formatarData } from '../../lib/datas.js';
 import { nomeDaAcao } from '../../lib/acoes.js';
 import {
@@ -95,9 +96,9 @@ export default function Painel() {
   const campoSim = (k, rot, ehPct = true) => (
     <label className="sim-campo">
       <span>{rot}{ini.fonte[k] ? <span className="taxa">{ { real: 'suas taxas', meta: 'das metas', chute: 'estimativa' }[ini.fonte[k]] }</span> : null}</span>
-      <input type="number" inputMode="decimal" min="0" step={ehPct ? 1 : 0.1}
-        value={ehPct ? Math.round((s[k] || 0) * 1000) / 10 : Math.round((s[k] || 0) * 10) / 10}
-        onChange={(e) => setSim({ ...s, [k]: ehPct ? Number(e.target.value) / 100 : Number(e.target.value) })} aria-label={rot} />
+      <CampoNumero decimal min={ehPct ? 1 : 0.1} max={ehPct ? 100 : null}
+        valor={ehPct ? Math.round((s[k] || 0) * 1000) / 10 : Math.round((s[k] || 0) * 10) / 10}
+        onChange={(n) => setSim({ ...s, [k]: ehPct ? n / 100 : n })} aria-label={rot} />
       {ehPct && <span className="meta">%</span>}
     </label>
   );
@@ -169,7 +170,7 @@ export default function Painel() {
       <p className="meta">Quantas abordagens para fechar a meta? Mude as taxas e veja onde vale melhorar.</p>
       <div className="sim">
         <label className="sim-campo"><span>Associados no mês <span className="taxa">veículos</span></span>
-          <input type="number" inputMode="numeric" min="1" value={s.associados} onChange={(e) => setSim({ ...s, associados: Number(e.target.value) })} aria-label="Associados no mês" /></label>
+          <CampoNumero min={1} valor={s.associados} onChange={(n) => setSim({ ...s, associados: n })} aria-label="Associados no mês" /></label>
         {campoSim('lead_mql', 'Lead → MQL')}
         {campoSim('mql_sql', 'MQL → SQL')}
         {campoSim('veic_por_cotacao', 'Veículos por empresa cotada', false)}
