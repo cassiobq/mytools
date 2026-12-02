@@ -74,7 +74,7 @@ Especificação e decisões do usuário: `crm/docs/CRM-new.md` (não reabrir sem
 - Lógica pura em `crm/lib/novo/` (testes `crm/test/novo.test.mjs`). `lib/novo/cotacao.js` é copiado para a Edge Function
   `cotacao` por `node crm/scripts/copiar-lib-cotacao.mjs` (o teste acusa cópia velha).
 - Edge Functions: `cotacao` (lê o link checkout.cotacao.me), `resumo` (Gemini; segredo `GEMINI_API_KEY`, opcional
-  `GEMINI_MODELO`), `formalizar` (reescreve a anotação ditada em linguagem formal; mesmo segredo; sem ele o app usa
+  `GEMINI_MODELO`; sem ele, tenta em ordem os modelos "lite" e passa ao próximo se um estiver sobrecarregado), `formalizar` (reescreve a anotação ditada em linguagem formal; mesmo segredo; sem ele o app usa
   `lib/novo/formalizar.js`), `notificar` (Web Push, `verify_jwt: false`, chaves VAPID geradas e guardadas em `segredos_internos`).
 - Ponta a ponta: `crm/e2e/novo.cjs` (mesmas variáveis; Node precisa de `NODE_USE_ENV_PROXY=1` neste ambiente).
 - O funil antigo (Lead → MQL → SQL…) vale só para a versão atual. No `/new` o funil é Captação → Abordagem → Diagnóstico →

@@ -14,7 +14,41 @@ depois de uma conversa com um cliente. Reescreva como anotação de CRM em portu
 - frases curtas, em terceira pessoa quando falar do cliente; tire vícios de fala, repetições e hesitações;
 - mantenha TODOS os fatos: nomes, números, valores, datas, veículos, seguradoras, cidades e combinados;
 - não invente, não resuma demais, não acrescente opinião nem conselho;
+- escreva nomes de pessoas, empresas e seguradoras como foram ditos, sem completar nem corrigir (ex.: "porto" fica "Porto");
 - devolva só o texto da anotação, sem título nem aspas.`;
+
+// Modelos do Gemini, em ordem de preferência (os "lite" são rápidos e bastam para reescrever texto). Se um estiver
+// sobrecarregado (503), sem cota (429), fora do ar (404) ou demorar, tenta o próximo. GEMINI_MODELO, se definido, vem
+// primeiro. O último que funcionou é lembrado e tentado antes na próxima chamada.
+const CANDIDATOS = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest'];
+let ultimoQueFuncionou: string | null = null;
+
+async function gerar(chave: string, corpo: Record<string, unknown>): Promise<{ texto: string | null; modelo: string | null; motivo?: string }> {
+  const fixo = Deno.env.get('GEMINI_MODELO');
+  const lista = [...new Set([fixo, ultimoQueFuncionou, ...CANDIDATOS].filter(Boolean) as string[])];
+  const inicio = Date.now();
+  let motivo = 'nenhum modelo respondeu';
+  for (const modelo of lista) {
+    if (Date.now() - inicio > 40000) break;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`;
+    const enviar = (b: unknown) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': chave },
+      body: JSON.stringify(b), signal: AbortSignal.timeout(15000) });
+    try {
+      // Pouco raciocínio (mais rápido); se o modelo não aceitar o parâmetro (400), vai sem.
+      let r = await enviar({ ...corpo, generationConfig: { ...(corpo.generationConfig as object || {}), thinkingConfig: { thinkingLevel: 'low' } } });
+      if (r.status === 400) r = await enviar(corpo);
+      if (!r.ok) { motivo = `${modelo}: ${r.status}`; continue; }
+      const d = await r.json();
+      const texto = d?.candidates?.[0]?.content?.parts?.filter((p: { thought?: boolean }) => !p.thought).map((p: { text?: string }) => p.text || '').join('').trim();
+      if (!texto) { motivo = `${modelo}: sem texto`; continue; }
+      ultimoQueFuncionou = modelo;
+      return { texto, modelo };
+    } catch (e) {
+      motivo = `${modelo}: ${(e as Error).message}`;
+    }
+  }
+  return { texto: null, modelo: null, motivo };
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -26,22 +60,13 @@ Deno.serve(async (req) => {
   if (texto.length > 6000) return json({ erro: 'Texto grande demais.' }, 413);
   const chave = Deno.env.get('GEMINI_API_KEY');
   if (!chave) return json({ texto: null, motivo: 'sem GEMINI_API_KEY' });
-  const modelo = Deno.env.get('GEMINI_MODELO') || 'gemini-2.5-flash';
   try {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': chave },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SISTEMA }] },
-        contents: [{ role: 'user', parts: [{ text: texto }] }],
-        generationConfig: { temperature: 0.1, maxOutputTokens: 1200 },
-      }),
-      signal: AbortSignal.timeout(20000),
+    const g = await gerar(chave, {
+      systemInstruction: { parts: [{ text: SISTEMA }] },
+      contents: [{ role: 'user', parts: [{ text: texto }] }],
+      generationConfig: { temperature: 0.1, maxOutputTokens: 4096 },
     });
-    if (!r.ok) return json({ texto: null, motivo: `Gemini respondeu ${r.status}` });
-    const d = await r.json();
-    const saida = d?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('').trim();
-    return json({ texto: saida || null, modelo });
+    return json({ texto: g.texto, modelo: g.modelo, motivo: g.motivo });
   } catch (e) {
     return json({ texto: null, motivo: (e as Error).message });
   }

@@ -16,7 +16,42 @@ const SISTEMA = `Você escreve, em português do Brasil, um resumo curto de uma 
 que não fechou, para o consultor relembrar tudo quando retomar o contato daqui a alguns meses.
 Formato: 5 a 8 linhas curtas, começando cada uma com um rótulo: "Quem:", "Situação:", "O que conversamos:", "Cotação:",
 "Por que não fechou:", "Para retomar:". Use só os fatos fornecidos; não invente nomes, valores nem datas. Se faltar um fato, omita a linha.
-Não dê conselhos de venda; em "Para retomar" diga apenas do que lembrar (ex.: o vencimento do seguro atual).`;
+NUNCA dê conselho, recomendação ou estratégia de venda (nada de "reavaliar", "focar", "destacar", "oferecer").
+Em "Para retomar" escreva só fatos a lembrar: o combinado com o cliente e datas (ex.: vencimento do seguro atual); se não houver, omita a linha.
+Escreva nomes como foram registrados, sem completar.`;
+
+// Modelos do Gemini, em ordem de preferência (os "lite" são rápidos e bastam para reescrever texto). Se um estiver
+// sobrecarregado (503), sem cota (429), fora do ar (404) ou demorar, tenta o próximo. GEMINI_MODELO, se definido, vem
+// primeiro. O último que funcionou é lembrado e tentado antes na próxima chamada.
+const CANDIDATOS = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest'];
+let ultimoQueFuncionou: string | null = null;
+
+async function gerar(chave: string, corpo: Record<string, unknown>): Promise<{ texto: string | null; modelo: string | null; motivo?: string }> {
+  const fixo = Deno.env.get('GEMINI_MODELO');
+  const lista = [...new Set([fixo, ultimoQueFuncionou, ...CANDIDATOS].filter(Boolean) as string[])];
+  const inicio = Date.now();
+  let motivo = 'nenhum modelo respondeu';
+  for (const modelo of lista) {
+    if (Date.now() - inicio > 40000) break;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`;
+    const enviar = (b: unknown) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': chave },
+      body: JSON.stringify(b), signal: AbortSignal.timeout(15000) });
+    try {
+      // Pouco raciocínio (mais rápido); se o modelo não aceitar o parâmetro (400), vai sem.
+      let r = await enviar({ ...corpo, generationConfig: { ...(corpo.generationConfig as object || {}), thinkingConfig: { thinkingLevel: 'low' } } });
+      if (r.status === 400) r = await enviar(corpo);
+      if (!r.ok) { motivo = `${modelo}: ${r.status}`; continue; }
+      const d = await r.json();
+      const texto = d?.candidates?.[0]?.content?.parts?.filter((p: { thought?: boolean }) => !p.thought).map((p: { text?: string }) => p.text || '').join('').trim();
+      if (!texto) { motivo = `${modelo}: sem texto`; continue; }
+      ultimoQueFuncionou = modelo;
+      return { texto, modelo };
+    } catch (e) {
+      motivo = `${modelo}: ${(e as Error).message}`;
+    }
+  }
+  return { texto: null, modelo: null, motivo };
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -47,22 +82,13 @@ Deno.serve(async (req) => {
     anotacao_final: corpo.anotacao || null,
     motivo_da_perda: corpo.motivo || n.motivo_perda || null,
   };
-  const modelo = Deno.env.get('GEMINI_MODELO') || 'gemini-2.5-flash';
   try {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': chave },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SISTEMA }] },
-        contents: [{ role: 'user', parts: [{ text: `Fatos (JSON):\n${JSON.stringify(fatos)}` }] }],
-        generationConfig: { temperature: 0.2, maxOutputTokens: 600 },
-      }),
-      signal: AbortSignal.timeout(25000),
+    const g = await gerar(chave, {
+      systemInstruction: { parts: [{ text: SISTEMA }] },
+      contents: [{ role: 'user', parts: [{ text: `Fatos (JSON):\n${JSON.stringify(fatos)}` }] }],
+      generationConfig: { temperature: 0.2, maxOutputTokens: 4096 },
     });
-    if (!r.ok) return json({ resumo: null, motivo: `Gemini respondeu ${r.status}` });
-    const d = await r.json();
-    const texto = d?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('').trim();
-    return json({ resumo: texto || null, modelo });
+    return json({ resumo: g.texto, modelo: g.modelo, motivo: g.motivo });
   } catch (e) {
     return json({ resumo: null, motivo: (e as Error).message });
   }
