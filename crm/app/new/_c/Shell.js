@@ -12,6 +12,7 @@ import { alertas } from '../../../lib/novo/coach.js';
 import { totalVeiculos } from '../../../lib/novo/funil.js';
 import { hojeISO } from '../../../lib/datas.js';
 import Detalhe from './Detalhe.js';
+import { IcoQuadro, IcoAgenda, IcoPainel, IcoDiario, IcoAjustes, IcoTarefas, IcoBussola, IcoMais } from './Icones.js';
 import Card from './Card.js';
 import { FormNova } from './Formularios.js';
 
@@ -61,51 +62,50 @@ function Login() {
   );
 }
 
-const ITENS = [
-  { href: '/new/', ico: '▦', rot: 'Quadro do mês' },
-  { href: '/new/hoje/', ico: '☑', rot: 'Agenda' },
-  { href: '/new/painel/', ico: '◔', rot: 'Painel' },
-  { href: '/new/diario/', ico: '⛽', rot: 'Diário (despesas e atividades)' },
-  { href: '/new/config/', ico: '⚙', rot: 'Metas e configurações' },
-  { href: '/', ico: '↩', rot: 'Voltar à versão atual' },
+const ABAS = [
+  { href: '/new/', Ico: IcoQuadro, rot: 'Quadro' },
+  { href: '/new/hoje/', Ico: IcoAgenda, rot: 'Agenda' },
+  { href: '/new/painel/', Ico: IcoPainel, rot: 'Painel' },
+  { href: '/new/diario/', Ico: IcoDiario, rot: 'Diário' },
+  { href: '/new/config/', Ico: IcoAjustes, rot: 'Ajustes' },
 ];
 
+// Barra de cima (estilo iOS): situação da sincronização à esquerda; atividades e assistente à direita.
 function Topo({ nAtiv, nAlertas, onAtiv, onAlertas }) {
   const { fila, online, erroSync, sincronizarAgora } = useNovo();
-  const [aberto, setAberto] = useState(false);
-  const caminho = usePathname();
-  useEffect(() => { setAberto(false); }, [caminho]);
   let cls = 'ok';
   let txt = online ? 'Sincronizado' : 'Sem sinal';
   if (fila.length) { cls = 'pend'; txt = `${fila.length} pendente${fila.length > 1 ? 's' : ''}`; }
   if (erroSync && online && fila.length) { cls = 'erro'; txt = 'Erro ao enviar'; }
-  const ativo = (h) => caminho === h || `${caminho}/` === h;
   return (
-    <>
-      <header className="topo">
-        <button type="button" className="menu-btn" aria-label="Abrir menu" aria-expanded={aberto} onClick={() => setAberto((a) => !a)}>☰</button>
-        <div className="nv-icones">
-          <button type="button" className="menu-btn" aria-label={`Atividades: ${nAtiv}`} onClick={onAtiv} data-testid="icone-atividades">
-            ✅{nAtiv ? <span className="badge" data-testid="badge-atividades">{nAtiv}</span> : null}
-          </button>
-          <button type="button" className="menu-btn" aria-label={`Assistente: ${nAlertas}`} onClick={onAlertas} data-testid="icone-assistente">
-            🧭{nAlertas ? <span className="badge nv-badge-coach" data-testid="badge-assistente">{nAlertas}</span> : null}
-          </button>
-        </div>
-        <button type="button" className={`status ${cls}`} onClick={() => sincronizarAgora()} title={erroSync || 'Tocar para sincronizar'}>{txt}</button>
-      </header>
-      {aberto && (
-        <div className="menu-fundo" onClick={() => setAberto(false)}>
-          <nav className="menu" aria-label="Menu" onClick={(e) => e.stopPropagation()}>
-            {ITENS.map((i) => (
-              <Link key={i.href} href={i.href} className={ativo(i.href) ? 'ativo' : ''} onClick={() => setAberto(false)}>
-                <span className="ico" aria-hidden="true">{i.ico}</span>{i.rot}
-              </Link>
-            ))}
-          </nav>
-        </div>
-      )}
-    </>
+    <header className="ios-topo">
+      <button type="button" className={`ios-sync ${cls}`} onClick={() => sincronizarAgora()} title={erroSync || 'Tocar para sincronizar'}>
+        <span className="ios-ponto" />{txt}
+      </button>
+      <div className="ios-topo-acoes">
+        <button type="button" className="ios-icone" aria-label={`Atividades: ${nAtiv}`} onClick={onAtiv} data-testid="icone-atividades">
+          <IcoTarefas />{nAtiv ? <span className="ios-badge" data-testid="badge-atividades">{nAtiv}</span> : null}
+        </button>
+        <button type="button" className="ios-icone" aria-label={`Assistente: ${nAlertas}`} onClick={onAlertas} data-testid="icone-assistente">
+          <IcoBussola />{nAlertas ? <span className="ios-badge roxo" data-testid="badge-assistente">{nAlertas}</span> : null}
+        </button>
+      </div>
+    </header>
+  );
+}
+
+// Barra de abas embaixo (padrão do iPhone, fácil de alcançar com o polegar).
+function Abas() {
+  const caminho = usePathname() || '/new/';
+  const ativo = (h) => (h === '/new/' ? caminho === '/new' || caminho === '/new/' : caminho.startsWith(h.slice(0, -1)));
+  return (
+    <nav className="ios-abas" aria-label="Navegação">
+      {ABAS.map(({ href, Ico, rot }) => (
+        <Link key={href} href={href} className={ativo(href) ? 'ativo' : ''} aria-current={ativo(href) ? 'page' : undefined}>
+          <Ico /><span>{rot}</span>
+        </Link>
+      ))}
+    </nav>
   );
 }
 
@@ -158,10 +158,11 @@ function Privado({ children }) {
     <UI.Provider value={ui}>
       <Topo nAtiv={ativ.total} nAlertas={lista.length} onAtiv={() => setJanela('atividades')} onAlertas={() => setJanela('assistente')} />
       {children}
-      <button type="button" className="nv-fab" onClick={() => setNova({})} aria-label="Nova negociação" data-testid="nova-negociacao">＋</button>
+      <button type="button" className="nv-fab" onClick={() => setNova({})} aria-label="Nova negociação" data-testid="nova-negociacao"><IcoMais /></button>
+      <Abas />
       {janela === 'atividades' && (
         <Dialogo titulo={`Atividades (${ativ.total})`} onFechar={() => setJanela(null)}>
-          <p className="meta">{ativ.total ? `Hoje e atrasadas${ativ.atrasadas ? ` (${ativ.atrasadas} atrasada${ativ.atrasadas > 1 ? 's' : ''})` : ''}. Some quando você registra o contato ou remarca.` : 'Dia fechado. 🎉'}</p>
+          <p className="meta">{ativ.total ? `Hoje e atrasadas${ativ.atrasadas ? ` (${ativ.atrasadas} atrasada${ativ.atrasadas > 1 ? 's' : ''})` : ''}. Some quando você registra o contato ou remarca.` : 'Dia fechado.'}</p>
           {semProximo(negs).length > 0 && (<>
             <h2>Sem próximo passo ({semProximo(negs).length})</h2>
             <p className="meta">Defina um próximo passo (Remarcar) ou marque como perdida.</p>

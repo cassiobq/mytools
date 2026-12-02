@@ -213,7 +213,7 @@ async function escolher(raiz, grupo, nome) {
 
   // 9) Link dos gestores: cria e abre sem login.
   await page.goto(`${CRM_URL}/new/config/`);
-  await page.getByRole('heading', { name: 'Metas e configurações' }).waitFor({ timeout: 20000 });
+  await page.getByRole('heading', { name: 'Ajustes' }).waitFor({ timeout: 20000 });
   await page.locator('#cfg-nome').fill('_Consultor Teste');
   await page.getByTestId('meta-placas').fill('15');
   await page.getByTestId('metas-calculadas').getByRole('row', { name: /Captação\s+189/ }).waitFor();

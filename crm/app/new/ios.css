@@ -1,0 +1,152 @@
+/* CRM novo (/new): visual limpo, inspirado no iOS. Só vale dentro de .ios (a versão atual não muda). */
+.ios {
+  --bg: #f2f2f7; --card: #ffffff; --texto: #000000; --suave: #8e8e93; --suave2: #3c3c4399; --borda: #e5e5ea; --sep: #c6c6c8;
+  --primaria: #007aff; --primaria-texto: #ffffff; --sel-bg: #007aff; --sel-texto: #ffffff;
+  --ok: #248a3d; --ok-bg: #e8f7ec; --aviso: #c93400; --aviso-bg: #fff4e5; --perigo: #ff3b30; --perigo-bg: #ffecea;
+  --cinza: #7676801f; --sombra: 0 1px 2px rgba(0,0,0,.04), 0 2px 8px rgba(0,0,0,.05); --raio: 14px;
+  --ganha-bg: #eef5ff; --perdida-bg: #fff1f2; --coach: #af52de;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", Roboto, "Segoe UI", sans-serif;
+  letter-spacing: -0.01em; color: var(--texto); background: var(--bg); min-height: 100vh;
+  padding-bottom: calc(84px + env(safe-area-inset-bottom));
+}
+@media (prefers-color-scheme: dark) {
+  .ios {
+    --bg: #000000; --card: #1c1c1e; --texto: #ffffff; --suave: #8e8e93; --suave2: #ebebf599; --borda: #2c2c2e; --sep: #38383a;
+    --primaria: #0a84ff; --sel-bg: #0a84ff; --ok: #30d158; --ok-bg: #0f2a17; --aviso: #ff9f0a; --aviso-bg: #2b1d05;
+    --perigo: #ff453a; --perigo-bg: #2d0f0d; --cinza: #7676803d; --sombra: none; --ganha-bg: #0d1d33; --perdida-bg: #2a1013;
+  }
+}
+body:has(.ios) { background: var(--bg, #f2f2f7); padding-bottom: 0; }
+@media (prefers-color-scheme: dark) { body:has(.ios) { background: #000; } }
+
+/* Tipografia */
+.ios main { max-width: 680px; padding: 4px 16px 24px; }
+.ios h1 { font-size: 1.85rem; font-weight: 700; letter-spacing: -0.02em; margin: 6px 0 14px; }
+.ios h2 { font-size: .8rem; font-weight: 500; color: var(--suave); text-transform: uppercase; letter-spacing: .02em; margin: 22px 4px 8px; }
+.ios .meta { color: var(--suave); font-size: .88rem; }
+.ios .rot, .ios label.rot { font-size: .8rem; font-weight: 500; color: var(--suave); text-transform: uppercase; letter-spacing: .02em; margin: 18px 4px 6px; }
+.ios .nv-mini { font-size: .8rem; font-weight: 500; color: var(--suave); }
+
+/* Barra de cima */
+.ios .ios-topo { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; justify-content: space-between;
+  padding: calc(8px + env(safe-area-inset-top)) 12px 6px 16px;
+  background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); }
+.ios .ios-sync { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; color: var(--suave); font: inherit; font-size: .82rem; padding: 6px 0; }
+.ios .ios-ponto { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.ios .ios-sync.pend .ios-ponto { background: var(--aviso); }
+.ios .ios-sync.erro .ios-ponto { background: var(--perigo); }
+.ios .ios-topo-acoes { display: flex; gap: 2px; }
+.ios .ios-icone { position: relative; width: 44px; height: 44px; display: grid; place-items: center; background: none; border: 0; color: var(--primaria); border-radius: 50%; }
+.ios .ios-icone svg { width: 26px; height: 26px; }
+.ios .ios-badge { position: absolute; top: 4px; right: 2px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--perigo); color: #fff;
+  font-size: .7rem; font-weight: 600; display: grid; place-items: center; border: 2px solid var(--bg); }
+.ios .ios-badge.roxo { background: var(--coach); }
+
+/* Barra de abas */
+.ios .ios-abas { position: fixed; left: 0; right: 0; bottom: 0; z-index: 7; display: flex; justify-content: space-around;
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); border-top: .5px solid var(--sep);
+  background: color-mix(in srgb, var(--card) 85%, transparent); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); }
+.ios .ios-abas a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--suave); text-decoration: none; font-size: .68rem; font-weight: 500; padding: 2px 0; }
+.ios .ios-abas a svg { width: 25px; height: 25px; }
+.ios .ios-abas a.ativo { color: var(--primaria); }
+.ios .nv-fab { width: 54px; height: 54px; bottom: calc(76px + env(safe-area-inset-bottom)); right: 16px; background: var(--primaria); color: #fff;
+  box-shadow: 0 6px 20px rgba(0,122,255,.35); display: grid; place-items: center; }
+.ios .nv-fab svg { width: 26px; height: 26px; }
+
+/* Campos (como o app Ajustes) */
+.ios input[type=text], .ios input[type=email], .ios input[type=date], .ios input[type=search], .ios input[type=number],
+.ios input[type=time], .ios input[type=month], .ios input[type=tel], .ios textarea, .ios .nv-select {
+  border: 0; background: var(--card); border-radius: 12px; min-height: 46px; padding: 11px 14px; font-size: 1rem; box-shadow: none; color: var(--texto); }
+.ios input[type=search] { background: var(--cinza); min-height: 38px; padding: 8px 14px; border-radius: 10px; }
+.ios textarea { min-height: 88px; }
+.ios :focus-visible { outline: 2px solid var(--primaria); outline-offset: 1px; }
+.ios .btn-voz { border: 0; background: var(--card); border-radius: 12px; min-height: 46px; flex: 0 0 48px; font-size: 1.2rem; }
+.ios .btn-voz.ouvindo { background: var(--perigo-bg); }
+
+/* Botões */
+.ios .btn { border: 0; border-radius: 12px; min-height: 48px; font-weight: 600; font-size: 1.02rem; background: var(--primaria); color: #fff; }
+.ios .btn.sec { background: var(--card); color: var(--primaria); }
+.ios .btn.perigo { background: var(--card); color: var(--perigo); }
+.ios .acoes { gap: 8px; margin-top: 12px; }
+.ios .nv-linkbtn { color: var(--primaria); text-decoration: none; font-weight: 500; }
+
+/* Opções: pílulas discretas; a escolhida em azul */
+.ios .chips { gap: 6px; }
+.ios .opcao { border: 0; background: var(--cinza); color: var(--texto); border-radius: 999px; min-height: 36px; padding: 6px 14px; font-weight: 500; font-size: .95rem; }
+.ios .chips .opcao { min-height: 36px; padding: 6px 14px; }
+.ios .opcao[aria-pressed=true] { background: var(--primaria); color: #fff; }
+.ios .opcao.sugerida { border: 1px dashed var(--primaria); background: transparent; color: var(--primaria); }
+.ios .nv-fieldset:disabled .opcao { opacity: .4; }
+.ios .check { font-weight: 400; color: var(--texto); }
+
+/* Avisos e dicas: suaves */
+.ios .dica { background: var(--card); color: var(--texto); border-radius: 12px; font-weight: 400; padding: 12px 14px; box-shadow: var(--sombra); }
+.ios .dica.perigo { background: var(--perigo-bg); color: var(--texto); }
+.ios .dica.ok { background: var(--card); }
+.ios .erro-txt { color: var(--perigo); }
+.ios .toast { border: 0; border-radius: 14px; font-weight: 500; bottom: calc(96px + env(safe-area-inset-bottom)); box-shadow: 0 8px 30px rgba(0,0,0,.18);
+  background: color-mix(in srgb, var(--card) 92%, transparent); color: var(--texto); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+.ios .toast.ok::before { content: "✓ "; color: var(--ok); }
+.ios .toast.pend { color: var(--aviso); }
+.ios .toast.erro { color: var(--perigo); }
+
+/* Folhas (janelas que sobem de baixo) */
+.ios .dialogo { background: rgba(0,0,0,.32); }
+.ios .dialogo > div { background: var(--bg); border-radius: 14px 14px 0 0; padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); max-height: 94vh; }
+.ios .dialogo > div::before { content: ""; display: block; width: 36px; height: 5px; border-radius: 3px; background: var(--sep); margin: 2px auto 8px; }
+.ios .dialogo .cab h1 { font-size: 1.15rem; font-weight: 600; margin: 0; }
+.ios .fechar { color: var(--suave); font-size: 1.5rem; }
+.ios .salvar-fixo { background: linear-gradient(transparent, var(--bg) 35%); padding-top: 14px; }
+
+/* Quadro e cards */
+.ios .nv-mes { margin: 2px 0 10px; }
+.ios .nv-mes h1 { font-size: 1.6rem; margin: 0; }
+.ios .nv-mes .menu-btn { border: 0; background: none; color: var(--primaria); font-size: 1.6rem; min-width: 40px; }
+.ios .nv-main > *:not(.nv-quadro) { margin-left: 16px; margin-right: 16px; }
+.ios .nv-quadro { gap: 12px; padding: 0 16px 12px; }
+.ios .nv-coluna { background: transparent; padding: 0; min-height: 50vh; }
+.ios .nv-coluna h2 { margin: 6px 4px 8px; display: flex; justify-content: space-between; }
+.ios .nv-cont { background: none; color: var(--suave); padding: 0; font-weight: 500; }
+.ios .nv-vazio { color: var(--suave); font-size: .9rem; }
+.ios .nv-card { height: 124px; gap: 3px; border: 0; border-radius: var(--raio); background: var(--card); box-shadow: var(--sombra); padding: 12px 14px; margin-bottom: 10px; }
+.ios .nv-card.ganha { background: var(--ganha-bg); border: 0; }
+.ios .nv-card.perdida { background: var(--perdida-bg); border: 0; }
+.ios .nv-card.atrasado { border: 0; }
+.ios .ios-card-topo { display: flex; justify-content: space-between; gap: 6px; font-size: .74rem; color: var(--suave); font-weight: 500; text-transform: uppercase; letter-spacing: .03em; min-height: 16px; }
+.ios .ios-card-ctx { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ios .ios-card-flag { color: var(--coach); flex: 0 0 auto; }
+.ios .ios-card-flag.pend { color: var(--aviso); }
+.ios .nv-titulo { font-size: 1.02rem; font-weight: 600; }
+.ios .nv-linha { font-size: .86rem; color: var(--suave); }
+.ios .nv-prox { color: var(--texto); font-weight: 500; }
+.ios .nv-prox.alerta { color: var(--perigo); }
+.ios .nv-nota { font-size: .84rem; color: var(--suave); -webkit-line-clamp: 1; }
+.ios .nv-filtros { margin-bottom: 10px; }
+
+/* Detalhe do card, histórico e listas */
+.ios .nv-prox-box, .ios .nv-cot, .ios .nv-kpi, .ios .nv-dia, .ios .nv-apoio-item, .ios .nv-editar-anot, .ios .nv-resumo {
+  border: 0; background: var(--card); border-radius: 12px; box-shadow: var(--sombra); }
+.ios .nv-hist { border-left: 0; background: var(--card); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+.ios .nv-evento { border-top: .5px solid var(--sep); }
+.ios .nv-detalhe .tag, .ios .nv-tags .tag { background: var(--cinza); color: var(--suave2); font-weight: 500; }
+.ios .nv-detalhe .tag.nv-ok { background: var(--ok-bg); color: var(--ok); }
+.ios .nv-detalhe .tag.nv-perdida { background: var(--perdida-bg); color: var(--perigo); }
+.ios .nv-alerta { background: var(--card); color: var(--texto); font-weight: 400; box-shadow: var(--sombra); border-left: 3px solid var(--aviso); }
+.ios .nv-alerta.atencao { background: var(--card); color: var(--texto); border-left-color: var(--coach); }
+.ios .nv-excluir { background: none; border: 0; color: var(--perigo); font-weight: 500; }
+.ios .nv-cadeado { border: 0; background: var(--cinza); color: var(--suave); }
+.ios .nv-cadeado.ativo { background: var(--aviso-bg); color: var(--aviso); }
+
+/* Painel */
+.ios table.funil { background: var(--card); border-radius: 12px; box-shadow: var(--sombra); }
+.ios table.funil th, .ios table.funil td { border-bottom: .5px solid var(--sep); }
+.ios .nv-barra { height: 6px; background: var(--cinza); }
+.ios .nv-barra > div { background: var(--ok); }
+.ios .nv-barra.abaixo > div { background: var(--aviso); }
+.ios .nv-col > div { background: var(--primaria); border-radius: 4px 4px 0 0; }
+.ios .nv-duas .base { border-bottom: .5px solid var(--sep); }
+.ios .nv-taxa { background: var(--card); padding: 6px 12px; border-bottom: .5px solid var(--sep); }
+.ios .nv-taxa:first-of-type { border-radius: 12px 12px 0 0; }
+.ios .nv-taxa input { background: var(--cinza); min-height: 36px; padding: 6px 10px; }
+.ios .nv-veic { background: var(--card); border-radius: 12px; padding: 6px; }
+.ios .nv-veic input[type=text], .ios .nv-veic input[type=number] { background: var(--cinza); min-height: 40px; }

@@ -78,7 +78,7 @@ export default function Config() {
 
   return (
     <main>
-      <h1>Metas e configurações</h1>
+      <h1>Ajustes</h1>
       <label className="rot" htmlFor="cfg-nome">Seu nome (aparece no painel dos gestores)</label>
       <input id="cfg-nome" type="text" value={nome} onChange={(e) => setNome(e.target.value)} />
 
@@ -169,6 +169,7 @@ export default function Config() {
         alert(error ? `Erro: ${error.message}` : `Importado: ${data.negociacoes} negociações, ${data.interacoes} contatos, ${data.empresas} empresas, ${data.pessoas} pessoas.`);
         location.reload();
       }}>Importar dados da versão atual</button>
+      <a className="btn sec" style={{ marginTop: 8, display: 'block', textAlign: 'center', textDecoration: 'none', lineHeight: '48px', padding: 0 }} href="/">Voltar à versão atual</a>
       <button type="button" className="btn sec" style={{ marginTop: 8 }} onClick={sair}>Sair</button>
     </main>
   );

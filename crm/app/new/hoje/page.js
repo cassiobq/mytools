@@ -55,14 +55,14 @@ export default function Agenda() {
               <div className="nv-hora">{String(n.proximo_hora).slice(0, 5)}</div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <Card n={n} mostrarEtapa onAbrir={abrirCard} />
-                <a className="nv-link-agenda" href={linkAgenda(c)} target="_blank" rel="noreferrer">📅 Google Agenda</a>
+                <a className="nv-link-agenda" href={linkAgenda(c)} target="_blank" rel="noreferrer">Adicionar ao Google Agenda</a>
               </div>
             </div>
           );
         })}
       </section>
-      {bloco('☀️ Presencial', b.presencial, d.presencial, 'presencial')}
-      {bloco('🏢 Escritório', b.escritorio, d.escritorio, 'escritorio')}
+      {bloco('Presencial', b.presencial, d.presencial, 'presencial')}
+      {bloco('Escritório', b.escritorio, d.escritorio, 'escritorio')}
       <p className="meta">{formatarData(dia)} · blocos e limite em Configurações.</p>
     </main>
   );

@@ -23,26 +23,25 @@ export default function Card({ n, onAbrir, mostrarEtapa = false }) {
   const atrasado = n.status === 'aberta' && n.proximo_data && n.proximo_data < hoje;
   const sub = [pessoa && pessoa.nome !== n.titulo ? pessoa.nome : null, empresa?.cidade].filter(Boolean).join(' · ');
   const linha3 = [nv ? `${nv} veíc.` : null, cot?.plano, valor != null ? `${reais(valor)}/mês` : null].filter(Boolean).join(' · ');
+  // Estilo iOS: sem pílulas coloridas; uma linha discreta de contexto e só o que pede ação em vermelho.
+  const contexto = [n.contexto, n.origem !== 'pap' ? rotuloOrigem(n.origem) : null, mostrarEtapa ? rotuloEtapa(n.etapa) : null].filter(Boolean).join(' · ');
+  const semProx = n.status === 'aberta' && !n.proximo_data;
+  const linhaProx = n.status === 'perdida' ? (n.motivo_perda || 'Perdida')
+    : n.status === 'ganha' ? `Venda concretizada${n.encerrada_em ? ` · ${formatarData(n.encerrada_em.slice(0, 10)).slice(0, 5)}` : ''}`
+      : (descreverProximo(n) || 'Sem próximo passo');
   return (
     <button type="button" className={`nv-card ${corDoCard(n)}${atrasado ? ' atrasado' : ''}`} onClick={() => onAbrir(n.id)} data-testid="card">
-      <div className="nv-tags">
-        <span className="tag nv-ctx">{n.contexto}</span>
-        {mostrarEtapa && <span className="tag etapa">{rotuloEtapa(n.etapa)}</span>}
-        {n.origem !== 'pap' && <span className="tag nv-origem">{rotuloOrigem(n.origem)}</span>}
-        {n.status === 'ganha' && <span className="tag nv-ok">✓ Venda</span>}
-        {n.status === 'perdida' && <span className="tag nv-perdida">Perdida</span>}
-        {n.apoio && <span className="tag nv-apoio">🙋 Apoio</span>}
-        {atrasado && <span className="tag atraso">Atrasado</span>}
-        {n.status === 'aberta' && !n.proximo_data && <span className="tag atraso">Sem próximo passo</span>}
-        {pendentes.has(n.id) && <span className="tag pend">Pendente</span>}
+      <div className="ios-card-topo">
+        <span className="ios-card-ctx">{contexto}</span>
+        {pendentes.has(n.id) && <span className="ios-card-flag pend">Pendente</span>}
+        {n.apoio && <span className="ios-card-flag">Apoio</span>}
       </div>
       <div className="nv-titulo">{n.titulo}</div>
-      <div className="nv-linha">{sub || ' '}</div>
-      <div className="nv-linha">{linha3 || ' '}</div>
-      <div className="nv-linha nv-prox">
-        {n.status === 'perdida' ? (n.motivo_perda || 'Perdida') : n.status === 'ganha' ? `Fechou ${n.encerrada_em ? formatarData(n.encerrada_em.slice(0, 10)).slice(0, 5) : ''}` : (descreverProximo(n) || 'Sem próximo passo')}
+      <div className="nv-linha">{[sub, linha3].filter(Boolean).join(' · ') || '\u00a0'}</div>
+      <div className={`nv-linha nv-prox${atrasado || semProx ? ' alerta' : ''}`}>
+        {atrasado ? 'Atrasado · ' : ''}{linhaProx}
       </div>
-      <div className="nv-nota">{ult ? `“${ult.anotacao}”` : ' '}</div>
+      <div className="nv-nota">{ult ? ult.anotacao : '\u00a0'}</div>
     </button>
   );
 }
