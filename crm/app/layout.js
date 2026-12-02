@@ -1,6 +1,5 @@
 import './globals.css';
-import AppProvider from './AppProvider.js';
-import { Shell } from './ui.js';
+import Raiz from './Raiz.js';
 import RegistrarSW from './RegistrarSW.js';
 
 export const metadata = {
@@ -25,9 +24,7 @@ export default function RootLayout({ children }) {
   return (
     <html lang="pt-BR">
       <body>
-        <AppProvider>
-          <Shell>{children}</Shell>
-        </AppProvider>
+        <Raiz>{children}</Raiz>
         <RegistrarSW />
       </body>
     </html>
