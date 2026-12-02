@@ -161,6 +161,9 @@ async function escolher(raiz, grupo, nome) {
   await page.goto(`${CRM_URL}/new/config/`);
   await page.getByRole('heading', { name: 'Metas e configurações' }).waitFor({ timeout: 20000 });
   await page.locator('#cfg-nome').fill('_Consultor Teste');
+  await page.getByTestId('meta-placas').fill('15');
+  await page.getByTestId('metas-calculadas').getByRole('row', { name: /Captação\s+189/ }).waitFor();
+  ok('meta só de placas: 15 placas → 189 captações pelas taxas padrão');
   await page.getByRole('button', { name: 'Salvar metas e blocos' }).click();
   await esperarSalvo(page, 'Configuração');
   if (!(await page.getByTestId('link-gestor').count())) {

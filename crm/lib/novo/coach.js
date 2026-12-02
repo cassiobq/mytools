@@ -1,9 +1,10 @@
 // Assistente (mini coach): alertas de ritmo e organização calculados por regras — sem IA, na hora, sem custo.
 // Nunca diz COMO negociar; só aponta prazo, ritmo e organização. Cada alerta some quando a situação deixa de existir.
 import { abertas, diasCheios } from './agenda.js';
-import { ultimaCotacao } from './funil.js';
+import { ultimaCotacao, totalVeiculos } from './funil.js';
 import { mesDe, diasEntre, isoDoInstante, diasUteisDoMes, diasUteisAte, somarMeses } from './tempo.js';
 import { formatarData, somarDias, inicioDaSemana } from '../datas.js';
+import { metasPorEtapa } from './metas.js';
 
 const ultimaInteracao = (n, porNeg) => {
   const xs = porNeg.get(n.id) || [];
@@ -42,7 +43,7 @@ export function ritmo(feito, meta, mes, hoje, dias) {
   return { feito, meta, esperado, projecao, pct: meta ? feito / meta : 0, fracaoMes: total ? passados / total : 0 };
 }
 
-export function alertas({ negs, interacoes, config, hoje, veiculosDe = () => 0 }) {
+export function alertas({ negs, interacoes, config, hoje, veiculosDe = totalVeiculos }) {
   const out = [];
   const porNeg = porNegociacao(interacoes);
   const abs = abertas(negs);
@@ -75,21 +76,20 @@ export function alertas({ negs, interacoes, config, hoje, veiculosDe = () => 0 }
   if (mesPassado.length) out.push({ id: 'mes-passado', nivel: 'aviso', ir: `/new/?mes=${somarMeses(mes, -1)}`,
     texto: `${mesPassado.length} negociação${mesPassado.length > 1 ? 'ões' : ''} de meses anteriores em aberto: leve adiante ou encerre.` });
 
-  const meta = Number(config?.metas?.vendas) || 0;
-  if (meta) {
-    const r = ritmo(vendasDoMes(negs, mes).vendas, meta, mes, hoje, dias);
+  // Ritmo da meta: placas vendidas (a única meta preenchida) e captações (calculada pelas taxas do funil).
+  const metas = metasPorEtapa(config?.metas);
+  if (metas) {
+    const placas = vendasDoMes(negs, mes).ganhas.reduce((s, n) => s + veiculosDe(n), 0);
+    const r = ritmo(placas, metas.placas, mes, hoje, dias);
     if (r && r.fracaoMes >= 0.2 && r.feito < r.esperado * 0.9) {
       out.push({ id: 'meta', nivel: 'atencao', ir: '/new/painel/',
-        texto: `Você está em ${Math.round(r.pct * 100)}% da meta de vendas com ${Math.round(r.fracaoMes * 100)}% do mês útil passado. No ritmo atual, fecha o mês com ${r.projecao} de ${meta}.` });
+        texto: `Você está em ${Math.round(r.pct * 100)}% da meta de placas (${placas} de ${metas.placas}) com ${Math.round(r.fracaoMes * 100)}% do mês útil passado. No ritmo atual, fecha o mês com ${r.projecao}.` });
     }
-  }
-  const metaV = Number(config?.metas?.veiculos) || 0;
-  if (metaV) {
-    const feitos = vendasDoMes(negs, mes).ganhas.reduce((s, n) => s + veiculosDe(n), 0);
-    const r = ritmo(feitos, metaV, mes, hoje, dias);
-    if (r && r.fracaoMes >= 0.2 && r.feito < r.esperado * 0.9) {
-      out.push({ id: 'meta-veiculos', nivel: 'atencao', ir: '/new/painel/',
-        texto: `Veículos: ${feitos} de ${metaV} (${Math.round(r.pct * 100)}%) com ${Math.round(r.fracaoMes * 100)}% do mês útil passado.` });
+    const capt = negs.filter((n) => isoDoInstante(n.criado_em) >= mes && isoDoInstante(n.criado_em) <= hoje).length;
+    const rc = ritmo(capt, metas.captacao, mes, hoje, dias);
+    if (rc && rc.fracaoMes >= 0.2 && rc.feito < rc.esperado * 0.8) {
+      out.push({ id: 'meta-captacao', nivel: 'atencao', ir: '/new/painel/',
+        texto: `Captações: ${capt} de ${metas.captacao} (o esperado até hoje era ${Math.round(rc.esperado)}). O funil precisa de entrada para a meta de placas fechar.` });
     }
   }
 

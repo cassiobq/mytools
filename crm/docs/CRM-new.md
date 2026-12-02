@@ -8,6 +8,8 @@ até a captação digital ser validada (não automatizar antes de provar o canal
 - **A ferramenta apoia, quem conduz é o consultor.** Sem roteiro, sem SPIN/BANT no app, sem pesquisa passo a passo.
 - **O card é a negociação** (não a pessoa, nem a empresa, nem o veículo). Pode ter 1+ pessoas e, se houver, uma empresa;
   PF, PJ ou os dois. Veículos e valores mudam livremente. Outra oportunidade = o consultor abre outro card.
+- **Metas:** só a de vendas concretizadas (placas); as das etapas saem de trás para frente pelas taxas de cada passagem
+  (editáveis; padrão 70/70/60/30/90% ≈ 8% de ponta a ponta). O painel mostra a taxa real medida ao lado.
 - **Funil único** (PF e PJ): Captação → Abordagem (falou com o decisor) → Diagnóstico → Cotação → Vistoria → Venda concretizada.
   Estratégia de **fechamento no ato**: em cada conversa tenta ir até o fim; se não fechar, o card **para na etapa mais longe**.
 - O card termina **ganho (azul-claro)** ou **perdido (rosa, com motivo)**. Cards são **do mês**: saem do quadro na virada;

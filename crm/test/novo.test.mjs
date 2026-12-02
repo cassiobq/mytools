@@ -189,3 +189,23 @@ test('a Edge Function "cotacao" tem a cópia atual do leitor', async () => {
   const { ORIGEM, DESTINO } = await import('../scripts/copiar-lib-cotacao.mjs');
   assert.equal(readFileSync(DESTINO, 'utf8'), readFileSync(ORIGEM, 'utf8'), 'rode: node scripts/copiar-lib-cotacao.mjs');
 });
+
+test('metas: só a de placas; o resto sai das taxas de cada passagem', async () => {
+  const { metasPorEtapa, conversaoTotal, metaPlacas, taxasReais } = await import('../lib/novo/metas.js');
+  const m = metasPorEtapa({ placas: 15 });
+  assert.equal(m.venda, 15);
+  assert.equal(m.vistoria, 17);   // 15 / 0,9
+  assert.equal(m.cotacao, 56);    // / 0,3
+  assert.equal(m.diagnostico, 93); // / 0,6
+  assert.equal(m.abordagem, 133); // / 0,7
+  assert.equal(m.captacao, 189);  // 15 / (0,9·0,3·0,6·0,7·0,7)
+  assert.ok(Math.abs(conversaoTotal({}) - 0.7 * 0.7 * 0.6 * 0.3 * 0.9) < 1e-9);
+  const t30 = { abordagem: 0.3, diagnostico: 0.3, cotacao: 0.3, vistoria: 0.3, venda: 0.3 };
+  assert.equal(metasPorEtapa({ placas: 15, taxas: t30 }).captacao, 6173);
+  assert.equal(metaPlacas({ vendas: 15, captacoes: 400 }), 15); // compatível com a configuração antiga
+  assert.equal(metasPorEtapa({}), null);
+  const negs = Array.from({ length: 10 }, (_, i) => neg({ etapa: i < 5 ? 'abordagem' : 'cotacao' }));
+  const r = taxasReais(negs, '2026-12-01');
+  assert.equal(r.abordagem, 1);
+  assert.equal(r.diagnostico, 0.5);
+});

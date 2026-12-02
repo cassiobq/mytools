@@ -2,6 +2,7 @@
 // Painel (o seu e o dos gestores): meta e ritmo, funil do mês, atividade contra a sua média, perdas, origens e despesas.
 import { funilDoMes, motivosDePerda, porOrigem, atividade, semanas, despesasDoPeriodo, fimDoMes, reais, despesa, DESPESAS } from '../../../lib/novo/painel.js';
 import { ritmo, atividadeSemanal } from '../../../lib/novo/coach.js';
+import { metasPorEtapa, taxasDe, taxasReais } from '../../../lib/novo/metas.js';
 import { totalVeiculos, rotuloEtapa, tipo, rotuloOrigem } from '../../../lib/novo/funil.js';
 import { rotuloMes, mesDe, isoDoInstante } from '../../../lib/novo/tempo.js';
 import { formatarData, inicioDaSemana, somarDias } from '../../../lib/datas.js';
@@ -27,11 +28,14 @@ export default function PainelVista({ negs, interacoes, historico, diario = [], 
   const veic = ganhas.reduce((s, n) => s + totalVeiculos(n), 0);
   const mesAtual = mes === mesDe(hoje);
   const refHoje = mesAtual ? hoje : fimDoMes(mes);
-  const rV = ritmo(ganhas.length, Number(metas?.vendas) || 0, mes, refHoje, dias);
-  const rVe = ritmo(veic, Number(metas?.veiculos) || 0, mes, refHoje, dias);
+  const alvo = metasPorEtapa(metas) || {};
+  const taxasAlvo = taxasDe(metas);
+  const reaisT = taxasReais(negs, mes);
+  const rP = ritmo(veic, alvo.placas || 0, mes, refHoje, dias);
+  const rV = ritmo(ganhas.length, alvo.venda || 0, mes, refHoje, dias);
   const doMesAtiv = atividade(negs, interacoes, mes, fimDoMes(mes));
-  const rC = ritmo(doMesAtiv.captacoes, Number(metas?.captacoes) || 0, mes, refHoje, dias);
-  const rA = ritmo(doMesAtiv.abordagens, Number(metas?.abordagens) || 0, mes, refHoje, dias);
+  const rC = ritmo(doMesAtiv.captacoes, alvo.captacao || 0, mes, refHoje, dias);
+  const rA = ritmo(doMesAtiv.abordagens, alvo.abordagem || 0, mes, refHoje, dias);
   const sem = atividadeSemanal(historico || interacoes, refHoje);
   const queda = sem.media >= 5 ? 1 - sem.atual / sem.media : 0;
   const sems = semanas(negs, interacoes, refHoje, 6);
@@ -42,11 +46,12 @@ export default function PainelVista({ negs, interacoes, historico, diario = [], 
   return (
     <div className="nv-painel">
       <h2>Meta de {rotuloMes(mes)}</h2>
+      {alvo.placas ? <p className="meta">Você define só as placas; o resto sai das taxas de conversão (Configurações).</p> : <p className="meta">Sem meta de placas. Defina em Configurações.</p>}
       <div className="nv-kpis">
-        <Medidor rotulo="Vendas" feito={ganhas.length} meta={Number(metas?.vendas) || 0} r={rV} />
-        <Medidor rotulo="Veículos" feito={veic} meta={Number(metas?.veiculos) || 0} r={rVe} />
-        <Medidor rotulo="Captações" feito={doMesAtiv.captacoes} meta={Number(metas?.captacoes) || 0} r={rC} />
-        <Medidor rotulo="Abordagens" feito={doMesAtiv.abordagens} meta={Number(metas?.abordagens) || 0} r={rA} />
+        <Medidor rotulo="Placas (vendas concretizadas)" feito={veic} meta={alvo.placas || 0} r={rP} />
+        <Medidor rotulo="Vendas (negociações)" feito={ganhas.length} meta={alvo.venda || 0} r={rV} />
+        <Medidor rotulo="Captações" feito={doMesAtiv.captacoes} meta={alvo.captacao || 0} r={rC} />
+        <Medidor rotulo="Abordagens" feito={doMesAtiv.abordagens} meta={alvo.abordagem || 0} r={rA} />
       </div>
 
       {mesAtual && queda >= 0.4 && (
@@ -55,14 +60,15 @@ export default function PainelVista({ negs, interacoes, historico, diario = [], 
 
       <h2>Funil do mês</h2>
       <table className="funil">
-        <thead><tr><th>Etapa</th><th>Chegaram</th><th>Paradas</th><th>Perdidas</th></tr></thead>
+        <thead><tr><th>Etapa</th><th>Chegaram</th><th>Meta</th><th>Paradas</th><th>Perdidas</th></tr></thead>
         <tbody>
-          {f.linhas.map((l) => (
-            <tr key={l.etapa}><td>{l.rotulo}{l.taxa != null && <span className="taxa">{Math.round(l.taxa * 100)}% da anterior</span>}</td>
-              <td>{l.chegaram}{l.veiculos ? <span className="taxa">{l.veiculos} veíc.</span> : null}</td><td>{l.paradas}</td><td>{l.perdidas}</td></tr>
+          {f.linhas.map((l, i) => (
+            <tr key={l.etapa}><td>{l.rotulo}{i > 0 && <span className="taxa">alvo {Math.round(taxasAlvo[l.etapa] * 100)}%{reaisT[l.etapa] != null ? ` · real ${Math.round(reaisT[l.etapa] * 100)}%` : ''}</span>}</td>
+              <td>{l.chegaram}{l.veiculos ? <span className="taxa">{l.veiculos} veíc.</span> : null}</td><td>{alvo[l.etapa] ?? '—'}</td><td>{l.paradas}</td><td>{l.perdidas}</td></tr>
           ))}
         </tbody>
       </table>
+      <p className="meta">Taxa "real": média dos últimos 3 meses e deste, quando há pelo menos 5 cards na etapa anterior.</p>
       {f.gargalo && <p className="meta">Maior perda de passagem: {f.gargalo.de} → {f.gargalo.para} ({Math.round(f.gargalo.taxa * 100)}%).</p>}
 
       <h2>Atividade por semana</h2>

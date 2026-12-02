@@ -5,7 +5,7 @@ import { useNovo } from '../_c/Provider.js';
 import { useUI } from '../_c/Shell.js';
 import { BLOCOS_PADRAO, blocosDe } from '../../../lib/novo/agenda.js';
 import { opsNovaAcao } from '../../../lib/acoes.js';
-import { novoId } from '../../../lib/novo/operacoes.js';
+import { PASSAGENS, TAXAS_PADRAO, taxasDe, metasPorEtapa, metaPlacas, conversaoTotal } from '../../../lib/novo/metas.js';
 
 const DIAS = [{ v: 1, r: 'Seg' }, { v: 2, r: 'Ter' }, { v: 3, r: 'Qua' }, { v: 4, r: 'Qui' }, { v: 5, r: 'Sex' }, { v: 6, r: 'Sáb' }, { v: 0, r: 'Dom' }];
 const tokenNovo = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 32);
@@ -39,11 +39,9 @@ export default function Config() {
   const linhaCfg = (extra = {}) => ({ id: uid, nome_consultor: nome.trim() || null, blocos, metas, dias_esfriando: Number(frio) || 7,
     gestor_token: config?.gestor_token || null, ...extra });
   const salvar = () => gravar([{ tabela: 'config_new', linha: linhaCfg() }], 'Configuração', true);
-  const numMeta = (k) => (
-    <label className="nv-mini" key={k}>{{ vendas: 'Vendas', veiculos: 'Veículos', captacoes: 'Captações', abordagens: 'Abordagens' }[k]}
-      <input type="number" min="0" inputMode="numeric" value={metas[k] ?? ''} onChange={(e) => setMetas({ ...metas, [k]: e.target.value === '' ? null : Number(e.target.value) })} />
-    </label>
-  );
+  const t = taxasDe(metas);
+  const alvo = metasPorEtapa(metas);
+  const mudarTaxa = (para, pct) => setMetas({ ...metas, taxas: { ...t, [para]: pct === '' ? null : Math.min(100, Math.max(1, Number(pct))) / 100 } });
   const faixa = (k, i) => (
     <input type="time" value={blocos[k][i]} onChange={(e) => { const f = [...blocos[k]]; f[i] = e.target.value; setBlocos({ ...blocos, [k]: f }); }} aria-label={`${k} ${i ? 'fim' : 'início'}`} />
   );
@@ -76,8 +74,31 @@ export default function Config() {
       <label className="rot" htmlFor="cfg-nome">Seu nome (aparece no painel dos gestores)</label>
       <input id="cfg-nome" type="text" value={nome} onChange={(e) => setNome(e.target.value)} />
 
-      <h2>Metas do mês</h2>
-      <div className="nv-grade">{['vendas', 'veiculos', 'captacoes', 'abordagens'].map(numMeta)}</div>
+      <h2>Meta do mês</h2>
+      <label className="rot" htmlFor="cfg-placas">Vendas concretizadas (placas)</label>
+      <input id="cfg-placas" type="number" min="0" inputMode="numeric" value={metaPlacas(metas) || ''} data-testid="meta-placas"
+        onChange={(e) => { const { vendas, veiculos, captacoes, abordagens, ...resto } = metas; setMetas({ ...resto, placas: e.target.value === '' ? null : Number(e.target.value) }); }} />
+      <p className="meta">As outras metas são calculadas de trás para frente pelas taxas abaixo.</p>
+      <label className="rot">Taxa de conversão de cada passagem</label>
+      {PASSAGENS.map((p) => (
+        <div key={p.para} className="nv-taxa">
+          <span>{p.rotulo}</span>
+          <input type="number" min="1" max="100" inputMode="numeric" value={Math.round(t[p.para] * 100)} onChange={(e) => mudarTaxa(p.para, e.target.value)} aria-label={`Taxa ${p.rotulo}`} />
+          <span>%</span>
+        </div>
+      ))}
+      <p className="meta">De ponta a ponta: {(conversaoTotal(metas) * 100).toFixed(1)}% das captações viram venda.
+        <button type="button" className="nv-linkbtn" onClick={() => setMetas({ ...metas, taxas: { ...TAXAS_PADRAO } })}>Voltar ao padrão</button></p>
+      {alvo && (
+        <table className="funil" data-testid="metas-calculadas">
+          <thead><tr><th>Meta calculada</th><th>Negociações</th></tr></thead>
+          <tbody>
+            {[['captacao', 'Captação'], ['abordagem', 'Abordagem'], ['diagnostico', 'Diagnóstico'], ['cotacao', 'Cotação'], ['vistoria', 'Vistoria'], ['venda', 'Venda concretizada']].map(([k, r]) => (
+              <tr key={k}><td>{r}</td><td>{alvo[k]}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
 
       <h2>Blocos de tempo</h2>
       <div className="chips">
