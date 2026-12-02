@@ -6,7 +6,9 @@ import { useUI } from '../_c/Shell.js';
 import CampoNumero from '../../CampoNumero.js';
 import { BLOCOS_PADRAO, blocosDe } from '../../../lib/novo/agenda.js';
 import { opsNovaAcao } from '../../../lib/acoes.js';
-import { PASSAGENS, TAXAS_PADRAO, taxasDe, metasPorEtapa, metaPlacas, conversaoTotal } from '../../../lib/novo/metas.js';
+import { PASSAGENS, TAXAS_PADRAO, taxasDe, metasPorEtapa, metaPlacas, conversaoTotal, metasDoMes, comMetaDoMes } from '../../../lib/novo/metas.js';
+import { mesDe, somarMeses, rotuloMes } from '../../../lib/novo/tempo.js';
+import { hojeISO } from '../../../lib/datas.js';
 
 const DIAS = [{ v: 1, r: 'Seg' }, { v: 2, r: 'Ter' }, { v: 3, r: 'Qua' }, { v: 4, r: 'Qui' }, { v: 5, r: 'Sex' }, { v: 6, r: 'Sáb' }, { v: 0, r: 'Dom' }];
 const tokenNovo = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 32);
@@ -21,6 +23,7 @@ export default function Config() {
   const [cidade, setCidade] = useState('');
   const [endereco, setEndereco] = useState('');
   const [push, setPush] = useState('…');
+  const [mesMeta, setMesMeta] = useState(() => mesDe(hojeISO()));
   useEffect(() => {
     setNome(config?.nome_consultor || '');
     setBlocos(blocosDe(config));
@@ -41,9 +44,12 @@ export default function Config() {
   const linhaCfg = (extra = {}) => ({ id: uid, nome_consultor: nome.trim() || null, blocos, metas, dias_esfriando: Number(frio) || 7,
     gestor_token: config?.gestor_token || null, ...extra });
   const salvar = () => gravar([{ tabela: 'config_new', linha: linhaCfg() }], 'Configuração', true);
-  const t = taxasDe(metas);
-  const alvo = metasPorEtapa(metas);
-  const mudarTaxa = (para, pct) => setMetas((m) => ({ ...m, taxas: { ...taxasDe(m), [para]: pct / 100 } }));
+  // Meta atrelada ao mês escolhido: mudar um mês não mexe nos outros.
+  const doMes = metasDoMes(metas, mesMeta);
+  const t = taxasDe(doMes);
+  const alvo = metasPorEtapa(doMes);
+  const mudarMes = (fn) => setMetas((m) => { const d = metasDoMes(m, mesMeta); return comMetaDoMes(m, mesMeta, fn({ placas: d.placas ?? null, taxas: taxasDe(d) })); });
+  const mudarTaxa = (para, pct) => mudarMes((d) => ({ ...d, taxas: { ...d.taxas, [para]: pct / 100 } }));
   const faixa = (k, i) => (
     <input type="time" value={blocos[k][i]} onChange={(e) => { const f = [...blocos[k]]; f[i] = e.target.value; setBlocos({ ...blocos, [k]: f }); }} aria-label={`${k} ${i ? 'fim' : 'início'}`} />
   );
@@ -77,20 +83,26 @@ export default function Config() {
       <input id="cfg-nome" type="text" value={nome} onChange={(e) => setNome(e.target.value)} />
 
       <h2>Meta do mês</h2>
+      <div className="nv-mes">
+        <button type="button" className="menu-btn" onClick={() => setMesMeta(somarMeses(mesMeta, -1))} aria-label="Mês anterior">‹</button>
+        <strong data-testid="mes-meta">{rotuloMes(mesMeta)}</strong>
+        <button type="button" className="menu-btn" onClick={() => setMesMeta(somarMeses(mesMeta, 1))} aria-label="Próximo mês">›</button>
+      </div>
+      {doMes.herdadaDe && <p className="meta" data-testid="meta-herdada">{doMes.herdadaDe === 'anterior' ? 'Usando a meta que você tinha antes (sem mês).' : `Igual a ${rotuloMes(doMes.herdadaDe).toLowerCase()} (herdada).`} Ao mudar aqui, vale só para {rotuloMes(mesMeta).toLowerCase()}.</p>}
       <label className="rot" htmlFor="cfg-placas">Vendas concretizadas (placas)</label>
-      <CampoNumero id="cfg-placas" min={0} vazio="nulo" valor={metaPlacas(metas) || null} data-testid="meta-placas"
-        onChange={(n) => { const { vendas, veiculos, captacoes, abordagens, ...resto } = metas; setMetas({ ...resto, placas: n }); }} />
+      <CampoNumero key={mesMeta} id="cfg-placas" min={0} vazio="nulo" valor={metaPlacas(doMes) || null} data-testid="meta-placas"
+        onChange={(n) => mudarMes((d) => ({ ...d, placas: n }))} />
       <p className="meta">As outras metas são calculadas de trás para frente pelas taxas abaixo.</p>
       <label className="rot">Taxa de conversão de cada passagem</label>
       {PASSAGENS.map((p) => (
         <div key={p.para} className="nv-taxa">
           <span>{p.rotulo}</span>
-          <CampoNumero min={1} max={100} valor={Math.round(t[p.para] * 100)} onChange={(n) => mudarTaxa(p.para, n)} aria-label={`Taxa ${p.rotulo}`} />
+          <CampoNumero key={`${mesMeta}-${p.para}`} min={1} max={100} valor={Math.round(t[p.para] * 100)} onChange={(n) => mudarTaxa(p.para, n)} aria-label={`Taxa ${p.rotulo}`} />
           <span>%</span>
         </div>
       ))}
-      <p className="meta">De ponta a ponta: {(conversaoTotal(metas) * 100).toFixed(1)}% das captações viram venda.
-        <button type="button" className="nv-linkbtn" onClick={() => setMetas({ ...metas, taxas: { ...TAXAS_PADRAO } })}>Voltar ao padrão</button></p>
+      <p className="meta">De ponta a ponta: {(conversaoTotal(doMes) * 100).toFixed(1)}% das captações viram venda.
+        <button type="button" className="nv-linkbtn" onClick={() => mudarMes((d) => ({ ...d, taxas: { ...TAXAS_PADRAO } }))}>Voltar ao padrão</button></p>
       {alvo && (
         <table className="funil" data-testid="metas-calculadas">
           <thead><tr><th>Meta calculada</th><th>Negociações</th></tr></thead>

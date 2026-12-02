@@ -176,6 +176,14 @@ async function escolher(raiz, grupo, nome) {
   await page.getByRole('button', { name: 'Voltar ao padrão' }).click();
   assert.equal(await taxa.inputValue(), '70');
   ok('campo de número: digita livre; ao sair, 750 → 100 e vazio → 1');
+  await page.getByRole('button', { name: 'Próximo mês' }).click();
+  await page.getByTestId('meta-herdada').waitFor();
+  assert.equal(await page.getByTestId('meta-placas').inputValue(), '15', 'mês seguinte herda a meta');
+  await page.getByTestId('meta-placas').fill('22');
+  await page.getByTestId('meta-placas').blur();
+  await page.getByRole('button', { name: 'Mês anterior' }).click();
+  assert.equal(await page.getByTestId('meta-placas').inputValue(), '15', 'mudar o mês seguinte não mexe neste');
+  ok('metas atreladas ao mês: o seguinte herda; mudar um não altera o outro');
   await page.getByRole('button', { name: 'Salvar metas e blocos' }).click();
   await esperarSalvo(page, 'Configuração');
   if (!(await page.getByTestId('link-gestor').count())) {

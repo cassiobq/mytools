@@ -2,7 +2,7 @@
 // Painel (o seu e o dos gestores): meta e ritmo, funil do mês, atividade contra a sua média, perdas, origens e despesas.
 import { funilDoMes, motivosDePerda, porOrigem, atividade, semanas, despesasDoPeriodo, fimDoMes, reais, despesa, DESPESAS } from '../../../lib/novo/painel.js';
 import { ritmo, atividadeSemanal } from '../../../lib/novo/coach.js';
-import { metasPorEtapa, taxasDe, taxasReais } from '../../../lib/novo/metas.js';
+import { metasPorEtapa, taxasDe, taxasReais, metasDoMes } from '../../../lib/novo/metas.js';
 import { totalVeiculos, rotuloEtapa, tipo, rotuloOrigem } from '../../../lib/novo/funil.js';
 import { rotuloMes, mesDe, isoDoInstante } from '../../../lib/novo/tempo.js';
 import { formatarData, inicioDaSemana, somarDias } from '../../../lib/datas.js';
@@ -28,8 +28,9 @@ export default function PainelVista({ negs, interacoes, historico, diario = [], 
   const veic = ganhas.reduce((s, n) => s + totalVeiculos(n), 0);
   const mesAtual = mes === mesDe(hoje);
   const refHoje = mesAtual ? hoje : fimDoMes(mes);
-  const alvo = metasPorEtapa(metas) || {};
-  const taxasAlvo = taxasDe(metas);
+  const doMes = metasDoMes(metas, mes);
+  const alvo = metasPorEtapa(doMes) || {};
+  const taxasAlvo = taxasDe(doMes);
   const reaisT = taxasReais(negs, mes);
   const rP = ritmo(veic, alvo.placas || 0, mes, refHoje, dias);
   const rV = ritmo(ganhas.length, alvo.venda || 0, mes, refHoje, dias);

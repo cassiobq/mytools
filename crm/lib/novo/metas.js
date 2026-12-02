@@ -30,6 +30,23 @@ export function metasPorEtapa(metas, placasPorVenda = 1) {
   return out;
 }
 
+// Metas atreladas ao mês: metas.meses = {"AAAA-MM-01": {placas, taxas}}. Mês sem meta própria herda a do último
+// mês definido antes dele (ou a meta antiga sem mês, da configuração anterior). Mudar um mês não mexe nos outros.
+export function metasDoMes(metas, mes) {
+  const meses = metas?.meses || {};
+  if (meses[mes]) return { ...meses[mes], mes, herdadaDe: null };
+  const antes = Object.keys(meses).filter((k) => k < mes).sort().at(-1);
+  if (antes) return { ...meses[antes], mes, herdadaDe: antes };
+  if (metaPlacas(metas) || metas?.taxas) return { placas: metaPlacas(metas) || null, taxas: metas?.taxas, mes, herdadaDe: 'anterior' };
+  return { placas: null, taxas: null, mes, herdadaDe: null };
+}
+
+// Grava a meta de um mês (só daquele mês), mantendo o resto.
+export function comMetaDoMes(metas, mes, { placas, taxas }) {
+  const { vendas, veiculos, captacoes, abordagens, ...resto } = metas || {};
+  return { ...resto, meses: { ...(resto.meses || {}), [mes]: { placas: placas ?? null, taxas: taxas || null } } };
+}
+
 export const conversaoTotal = (metas) => Object.values(taxasDe(metas)).reduce((a, b) => a * b, 1);
 
 // Taxas reais medidas nos últimos `meses` meses fechados + o atual (cards do mês, contagem acumulada por etapa).

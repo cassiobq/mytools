@@ -224,3 +224,21 @@ test('campos de número: digitação livre, correção ao sair do campo', async 
   assert.equal(corrigirNumero('', { min: 0, vazio: 'nulo' }), null); // opcional continua vazio
   assert.equal(corrigirNumero('93,656', { min: 0, decimal: true }), 93.66);
 });
+
+test('metas atreladas ao mês: cada mês a sua; sem meta própria, herda a do último mês definido', async () => {
+  const { metasDoMes, comMetaDoMes, metasPorEtapa } = await import('../lib/novo/metas.js');
+  let m = { vendas: 15, captacoes: 400 }; // configuração antiga (sem mês)
+  assert.equal(metasDoMes(m, '2026-12-01').placas, 15);
+  assert.equal(metasDoMes(m, '2026-12-01').herdadaDe, 'anterior');
+  m = comMetaDoMes(m, '2026-12-01', { placas: 20 });
+  assert.equal(m.vendas, undefined);
+  assert.equal(metasDoMes(m, '2026-12-01').placas, 20);
+  assert.equal(metasDoMes(m, '2026-12-01').herdadaDe, null);
+  assert.equal(metasDoMes(m, '2027-02-01').placas, 20);           // herda dezembro
+  assert.equal(metasDoMes(m, '2027-02-01').herdadaDe, '2026-12-01');
+  m = comMetaDoMes(m, '2027-01-01', { placas: 30, taxas: { venda: 0.5 } });
+  assert.equal(metasDoMes(m, '2026-12-01').placas, 20);           // dezembro não muda
+  assert.equal(metasDoMes(m, '2027-03-01').placas, 30);
+  assert.equal(metasPorEtapa(metasDoMes(m, '2027-01-01')).vistoria, 60); // 30 / 0,5
+  assert.equal(metasDoMes({}, '2026-12-01').placas, null);
+});

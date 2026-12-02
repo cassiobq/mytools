@@ -4,7 +4,7 @@ import { abertas, diasCheios } from './agenda.js';
 import { ultimaCotacao, totalVeiculos } from './funil.js';
 import { mesDe, diasEntre, isoDoInstante, diasUteisDoMes, diasUteisAte, somarMeses } from './tempo.js';
 import { formatarData, somarDias, inicioDaSemana } from '../datas.js';
-import { metasPorEtapa } from './metas.js';
+import { metasPorEtapa, metasDoMes } from './metas.js';
 
 const ultimaInteracao = (n, porNeg) => {
   const xs = porNeg.get(n.id) || [];
@@ -77,7 +77,7 @@ export function alertas({ negs, interacoes, config, hoje, veiculosDe = totalVeic
     texto: `${mesPassado.length} negociação${mesPassado.length > 1 ? 'ões' : ''} de meses anteriores em aberto: leve adiante ou encerre.` });
 
   // Ritmo da meta: placas vendidas (a única meta preenchida) e captações (calculada pelas taxas do funil).
-  const metas = metasPorEtapa(config?.metas);
+  const metas = metasPorEtapa(metasDoMes(config?.metas, mes));
   if (metas) {
     const placas = vendasDoMes(negs, mes).ganhas.reduce((s, n) => s + veiculosDe(n), 0);
     const r = ritmo(placas, metas.placas, mes, hoje, dias);
