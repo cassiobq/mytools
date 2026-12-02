@@ -4,6 +4,10 @@ PWA de prospecção (pt-BR, celular primeiro): Next.js (export estático) + Supa
 Produção: https://micro-crm-virid.vercel.app — projeto Vercel `micro-crm` (pasta `crm/` deste repositório).
 Supabase: projeto `micro-crm` (`oqxzggcmjqgrdfddgjwd`, São Paulo).
 
+## Versão nova em /new
+O CRM novo (negociação como card, funil único, agenda em blocos, assistente, painel dos gestores, diário) fica em
+`/new`, ao lado da versão atual. Ver `docs/CRM-new.md`. Segredo opcional: `GEMINI_API_KEY` (resumo da retomada).
+
 ## Telas (menu ☰)
 - **Registrar visita** (tela inicial): pesquisa da abordagem que muda conforme as respostas —
   decisor? → nome e WhatsApp → veículos (0–4+) → segurados → motivo / seguradora, vencimento e nota → follow-up.

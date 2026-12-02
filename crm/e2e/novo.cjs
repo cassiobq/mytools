@@ -1,0 +1,213 @@
+// Ponta a ponta do CRM novo (/new) contra o Supabase real, com a conta de teste (dados com "_" no nome).
+// Variáveis: CRM_URL, SUPABASE_URL, SUPABASE_KEY, TESTE_EMAIL, TESTE_SENHA; FOTOS=<pasta> salva capturas; COTACAO_URL (opcional).
+const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const assert = require('node:assert/strict');
+
+const { CRM_URL, SUPABASE_URL, SUPABASE_KEY, TESTE_EMAIL, TESTE_SENHA, FOTOS, COTACAO_URL } = process.env;
+const REF = new URL(SUPABASE_URL).hostname.split('.')[0];
+const ok = (m) => console.log(`✓ ${m}`);
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const mesMais = (n) => { const d = new Date(); return iso(new Date(d.getFullYear(), d.getMonth() + n, 1)); };
+const foto = async (page, nome) => { if (FOTOS) await page.screenshot({ path: `${FOTOS}/${nome}.png`, fullPage: true }); };
+
+async function login(email) {
+  const r = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+    method: 'POST', headers: { apikey: SUPABASE_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ email, password: TESTE_SENHA }),
+  });
+  const j = await r.json();
+  if (!j.access_token) throw new Error(`login falhou: ${JSON.stringify(j)}`);
+  return j;
+}
+async function rest(s, caminho) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/${caminho}`, { headers: { apikey: SUPABASE_KEY, authorization: `Bearer ${s.access_token}` } });
+  return r.json();
+}
+async function esperarSalvo(page, texto) {
+  await page.getByText(new RegExp(`${texto} salv[ao] no banco`)).first().waitFor({ timeout: 20000 });
+}
+async function escolher(raiz, grupo, nome) {
+  await raiz.getByRole('group', { name: grupo }).getByRole('button', { name: nome, exact: true }).click();
+}
+
+(async () => {
+  const s = await login(TESTE_EMAIL);
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 400, height: 860 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
+  await ctx.addInitScript(([k, v]) => { if (!localStorage.getItem(k)) localStorage.setItem(k, v); }, [`sb-${REF}-auth-token`, JSON.stringify(s)]);
+  const page = await ctx.newPage();
+  const erros = [];
+  page.on('pageerror', (e) => erros.push(String(e)));
+  const marca = Date.now().toString(36);
+
+  // 0) A versão atual continua no ar, intacta.
+  await page.goto(`${CRM_URL}/`);
+  await page.getByTestId('contador').waitFor({ timeout: 20000 });
+  ok('versão atual (/) abre com a moldura antiga');
+
+  // 1) Quadro do mês.
+  await page.goto(`${CRM_URL}/new/`);
+  await page.getByTestId('quadro').waitFor({ timeout: 20000 });
+  await page.getByRole('heading', { name: 'Captação' }).waitFor();
+  ok('quadro do mês com as 6 colunas');
+  await foto(page, '01-quadro');
+
+  // 2) Nova negociação PF: Instagram, chegou ao diagnóstico, ligação amanhã.
+  const nome = `_Teste PF ${marca}`;
+  await page.getByTestId('nova-negociacao').click();
+  const dlg = page.getByRole('dialog', { name: 'Nova negociação' });
+  await dlg.getByPlaceholder('Nome', { exact: true }).fill(nome);
+  await dlg.getByPlaceholder('WhatsApp').fill('64 90000-0000');
+  await escolher(dlg, 'Origem', 'Instagram');
+  await escolher(dlg, 'Etapa alcançada', 'Diagnóstico');
+  await dlg.getByRole('button', { name: '+ Veículo' }).click();
+  await dlg.getByLabel('Descrição do veículo').fill('Onix 2021');
+  await dlg.locator('#nv-anot').fill('Quer cotação do Onix, usa para trabalhar.');
+  await escolher(dlg, 'Natureza do próximo passo', '📞 Ligação');
+  await escolher(dlg, 'Quando', 'Amanhã');
+  await foto(page, '02-nova');
+  await dlg.getByRole('button', { name: 'Salvar negociação' }).click();
+  await esperarSalvo(page, 'Negociação');
+  const [n1] = await rest(s, `negociacoes?titulo=eq.${encodeURIComponent(nome)}&select=*`);
+  assert.equal(n1.etapa, 'diagnostico');
+  assert.equal(n1.origem, 'instagram');
+  assert.equal(n1.contexto, 'PF');
+  assert.equal(n1.proximo_tipo, 'ligacao');
+  assert.equal(n1.veiculos[0].descricao, 'Onix 2021');
+  const ints1 = await rest(s, `interacoes?negociacao_id=eq.${n1.id}&select=*`);
+  assert.equal(ints1.length, 1);
+  ok('nova negociação salva no banco (pessoa, card e interação)');
+  const col = page.getByRole('region', { name: 'Diagnóstico' });
+  await col.getByText(nome).waitFor();
+  ok('card aparece na coluna Diagnóstico');
+
+  // 3) Abrir o card e registrar contato: chegou à cotação, retorno no mês que vem → card vai para o próximo mês.
+  await col.getByText(nome).click();
+  const det = page.getByRole('dialog', { name: nome });
+  await det.getByRole('button', { name: 'Registrar contato' }).click();
+  const rc = page.getByRole('dialog', { name: 'Registrar contato' });
+  await escolher(rc, 'Tipo de contato', '📞 Ligação');
+  await escolher(rc, 'Etapa alcançada', 'Cotação');
+  await rc.locator('#nv-anot2').fill('Mandei a cotação, vai ver com a esposa.');
+  await escolher(rc, 'Quando', 'Mês que vem');
+  await rc.getByRole('button', { name: 'Salvar contato' }).click();
+  await esperarSalvo(page, 'Contato');
+  const [n2] = await rest(s, `negociacoes?id=eq.${n1.id}&select=*`);
+  assert.equal(n2.etapa, 'cotacao');
+  assert.equal(n2.mes, mesMais(1));
+  assert.equal(n2.proximo_hora, null);
+  assert.ok(n2.proximo_data.startsWith(mesMais(1).slice(0, 7)));
+  ok(`contato registrado: Cotação, card levado para ${n2.mes}, próximo passo dia ${n2.proximo_data} sem hora`);
+  await foto(page, '03-detalhe');
+
+  // 4) Perdeu com retomada em 3 meses → card novo em +3 meses, mesma etapa, com resumo.
+  await page.getByRole('button', { name: 'Perdida' }).click();
+  const pd = page.getByRole('dialog', { name: 'Negociação perdida' });
+  await escolher(pd, 'Motivo da perda', 'Preço');
+  await pd.getByRole('button', { name: '3 meses' }).click();
+  await pd.getByRole('button', { name: 'Marcar como perdida' }).click();
+  await esperarSalvo(page, 'Negociação perdida');
+  const [n3] = await rest(s, `negociacoes?id=eq.${n1.id}&select=*`);
+  assert.equal(n3.status, 'perdida');
+  assert.equal(n3.motivo_perda, 'Preço');
+  const [ret] = await rest(s, `negociacoes?retomada_de=eq.${n1.id}&select=*`);
+  assert.equal(ret.mes, mesMais(3));
+  assert.equal(ret.etapa, 'cotacao');
+  assert.equal(ret.origem, 'retomada');
+  assert.match(ret.resumo_anterior || '', /Preço|Mandei a cotação/);
+  ok(`perdida (Preço) e retomada criada em ${ret.mes}, etapa Cotação, com resumo`);
+  await page.keyboard.press('Escape');
+
+  // 5) Atividades: negociação com retorno hoje conta no ícone.
+  const antes = Number((await page.getByTestId('badge-atividades').textContent({ timeout: 2000 }).catch(() => '0')) || 0);
+  const nome2 = `_Teste PJ ${marca}`;
+  await page.getByTestId('nova-negociacao').click();
+  const dlg2 = page.getByRole('dialog', { name: 'Nova negociação' });
+  await dlg2.locator('#nv-empresa').fill(nome2);
+  await escolher(dlg2, 'Etapa alcançada', 'Abordagem');
+  await escolher(dlg2, 'Natureza do próximo passo', '↩️ Retorno presencial');
+  await escolher(dlg2, 'Quando', 'Hoje');
+  await dlg2.getByRole('button', { name: 'Salvar negociação' }).click();
+  await esperarSalvo(page, 'Negociação');
+  await page.waitForFunction((a) => Number(document.querySelector('[data-testid=badge-atividades]')?.textContent || 0) === a + 1, antes, { timeout: 10000 });
+  ok('ícone de atividades soma a do dia');
+  await page.goto(`${CRM_URL}/new/hoje/`);
+  await page.getByTestId('bloco-presencial').getByText(nome2).waitFor({ timeout: 20000 });
+  ok('agenda: retorno presencial "só com o dia" cai no bloco da manhã');
+  await foto(page, '04-agenda');
+
+  // 6) Assistente abre e lista alertas (pode não ter nenhum).
+  await page.getByTestId('icone-assistente').click();
+  await page.getByRole('dialog', { name: 'Assistente' }).waitFor();
+  await foto(page, '05-assistente');
+  await page.keyboard.press('Escape');
+  ok('assistente abre');
+
+  // 7) Diário: despesa.
+  await page.goto(`${CRM_URL}/new/diario/`);
+  await page.getByRole('heading', { name: 'Diário' }).waitFor({ timeout: 20000 });
+  await page.getByTestId('valor-despesa').fill('180');
+  await page.locator('input[placeholder="Ex.: Caçu"]').fill('_Caçu teste');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await esperarSalvo(page, 'Despesa');
+  ok('despesa salva no diário');
+
+  // 8) Painel.
+  await page.goto(`${CRM_URL}/new/painel/`);
+  await page.getByRole('heading', { name: 'Funil do mês' }).waitFor({ timeout: 20000 });
+  await foto(page, '06-painel');
+  ok('painel abre');
+
+  // 9) Link dos gestores: cria e abre sem login.
+  await page.goto(`${CRM_URL}/new/config/`);
+  await page.getByRole('heading', { name: 'Metas e configurações' }).waitFor({ timeout: 20000 });
+  await page.locator('#cfg-nome').fill('_Consultor Teste');
+  await page.getByRole('button', { name: 'Salvar metas e blocos' }).click();
+  await esperarSalvo(page, 'Configuração');
+  if (!(await page.getByTestId('link-gestor').count())) {
+    await page.getByRole('button', { name: 'Criar link dos gestores' }).click();
+    await esperarSalvo(page, 'Link dos gestores');
+  }
+  const link = await page.getByTestId('link-gestor').inputValue();
+  const anon = await browser.newContext({ viewport: { width: 400, height: 860 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
+  const pg = await anon.newPage();
+  await pg.goto(link.replace(/^https?:\/\/[^/]+/, CRM_URL));
+  await pg.getByRole('heading', { name: /_Consultor Teste · atividades/ }).waitFor({ timeout: 20000 });
+  const contatos = Number(await pg.getByTestId('g-contatos').textContent());
+  assert.ok(contatos >= 4, `contatos de hoje no painel do gestor: ${contatos}`);
+  await pg.getByText(nome2).first().waitFor();
+  assert.equal(await pg.getByText('64 90000-0000').count(), 0, 'telefone não aparece para o gestor');
+  await foto(pg, '07-gestor');
+  ok(`painel dos gestores abre sem login (${contatos} contatos hoje) e sem telefone`);
+  await pg.goto(`${CRM_URL}/new/gestor/?t=token-invalido-000000000000000`);
+  await pg.getByText(/Link inválido/).waitFor({ timeout: 20000 });
+  ok('token inválido não mostra nada');
+
+  // 10) Sem sinal: fica pendente e sobe sozinho depois.
+  await page.goto(`${CRM_URL}/new/`);
+  await page.getByTestId('quadro').waitFor({ timeout: 20000 });
+  await ctx.setOffline(true);
+  const nome3 = `_Teste offline ${marca}`;
+  await page.getByTestId('nova-negociacao').click();
+  const dlg3 = page.getByRole('dialog', { name: 'Nova negociação' });
+  await dlg3.getByPlaceholder('Nome', { exact: true }).fill(nome3);
+  await dlg3.getByRole('button', { name: 'Salvar negociação' }).click();
+  await page.getByText(/Negociação pendente/).waitFor({ timeout: 15000 });
+  assert.equal((await rest(s, `negociacoes?titulo=eq.${encodeURIComponent(nome3)}&select=id`)).length, 0);
+  await ctx.setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  for (let i = 0; i < 20 && !(await rest(s, `negociacoes?titulo=eq.${encodeURIComponent(nome3)}&select=id`)).length; i++) await new Promise((r) => setTimeout(r, 1000));
+  assert.equal((await rest(s, `negociacoes?titulo=eq.${encodeURIComponent(nome3)}&select=id`)).length, 1);
+  ok('sem sinal: "pendente" e enviado sozinho quando o sinal volta (sem duplicar)');
+
+  // 11) Edge Function da cotação (opcional, com um link real; nada é gravado).
+  if (COTACAO_URL) {
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/cotacao`, { method: 'POST', headers: { apikey: SUPABASE_KEY, authorization: `Bearer ${s.access_token}`, 'content-type': 'application/json' }, body: JSON.stringify({ url: COTACAO_URL }) });
+    const j = await r.json();
+    assert.ok(j.cotacao?.plano && j.cotacao?.mensalidade > 0 && j.cotacao?.pdf_url, JSON.stringify(j).slice(0, 200));
+    ok(`Edge Function cotacao leu: ${j.cotacao.plano}, R$ ${j.cotacao.mensalidade}/mês, PDF ok`);
+  }
+
+  assert.deepEqual(erros, [], `erros na página: ${erros.join('\n')}`);
+  ok('sem erros de JavaScript nas páginas');
+  await browser.close();
+})().catch((e) => { console.error('✗', e); process.exit(1); });

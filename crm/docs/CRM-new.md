@@ -1,0 +1,35 @@
+# CRM novo (`/new`) — o que o usuário decidiu (dez/2026)
+
+Objetivo: o micro-crm vira o **sistema-guia** do consultor (PJ, vende proteção veicular pela VALLE). Tudo o que é
+relacionamento fica aqui; o CRM da VALLE (PowerCRM) é só **cotação e vistoria**. Leads do Instagram entram **à mão**
+até a captação digital ser validada (não automatizar antes de provar o canal).
+
+## Premissas
+- **A ferramenta apoia, quem conduz é o consultor.** Sem roteiro, sem SPIN/BANT no app, sem pesquisa passo a passo.
+- **O card é a negociação** (não a pessoa, nem a empresa, nem o veículo). Pode ter 1+ pessoas e, se houver, uma empresa;
+  PF, PJ ou os dois. Veículos e valores mudam livremente. Outra oportunidade = o consultor abre outro card.
+- **Funil único** (PF e PJ): Captação → Abordagem (falou com o decisor) → Diagnóstico → Cotação → Vistoria → Venda concretizada.
+  Estratégia de **fechamento no ato**: em cada conversa tenta ir até o fim; se não fechar, o card **para na etapa mais longe**.
+- O card termina **ganho (azul-claro)** ou **perdido (rosa, com motivo)**. Cards são **do mês**: saem do quadro na virada;
+  exceção (negociação longa): o consultor **leva para o mês seguinte** ou **encerra**.
+- **O lead nunca morre, só a negociação.** Ao perder, pode agendar a retomada (3 ou 6 meses, vencimento do seguro, outro mês):
+  o card novo já nasce no mês escolhido, **na etapa em que parou**, com a cotação (como referência) e um **resumo da negociação
+  anterior** (Gemini; sem chave, resumo simples).
+- **Jogou para outro mês → dia 1º (útil), sem hora.** O dia 1º é o dia de planejar; os cards ficam lá à vista (sem lembrete).
+- **Agenda em dois níveis:** blocos de tempo só no CRM (☀️ presencial 9–12: visita, PAP, retorno presencial; 🏢 escritório
+  14–17: ligação, WhatsApp, cotação, vídeo). Follow-up "só com o dia" cai no bloco pela natureza. **Compromisso com hora**
+  marcado com a pessoa → botão "Adicionar ao Google Agenda".
+- Cards do **mesmo tamanho** (anotação cortada em 2 linhas).
+- **Dois ícones:** ✅ atividades (hoje + atrasadas, some ao registrar/remarcar) e 🧭 assistente (mini coach por **regras**, sem IA:
+  dia cheio, esfriando, sem próximo passo, cotação vencendo, vistoria parada, mês passado em aberto, ritmo da meta, queda de
+  atividade contra a média de 4 semanas). O coach fala de ritmo e organização, nunca de como negociar.
+- **Notificações push** no celular: 8h30 (atividades do dia) e 17h (o que falta), seg–sex.
+- **Cotação da VALLE pelo link** (checkout.cotacao.me): o app lê plano, valores, veículo, validade (7 dias) e o PDF.
+  Status depois da cotação (aceitou, vistoria, venda) é manual. Integração com o PowerCRM fica para o futuro.
+- **Painel do consultor** (celular primeiro) e **painel dos gestores** por link secreto e revogável, sem login: produtividade,
+  linha do tempo com anotações (menos as "só para mim"), diário e pedidos de apoio. Nunca telefone nem placa.
+- **Diário de bordo:** despesas de acompanhamento (combustível, pedágio...) e atividades que não são venda. Reembolso é à parte.
+- IA para texto: **Gemini** (Google), não a Anthropic.
+
+## Onde está
+Telas `crm/app/new/` (quadro, agenda, painel, diário, config, gestor); lógica `crm/lib/novo/`; banco `0005`/`0006`.

@@ -64,6 +64,21 @@ branch onde está o código (ver Deploy).
   `TESTE_EMAIL`, `TESTE2_EMAIL`, `TESTE_SENHA`, `PLAYWRIGHT_PATH=/opt/node-tools/node_modules/playwright`.
   Depois do deploy, rode de novo com `CRM_URL=https://micro-crm-virid.vercel.app`.
 
+## CRM novo (`/new`) — dez/2026
+
+Versão nova, no mesmo site, em `crm/app/new/` (a versão atual em `/` continua intacta; `app/Raiz.js` escolhe a moldura).
+Especificação e decisões do usuário: `crm/docs/CRM-new.md` (não reabrir sem motivo).
+- Banco: migração `0005_crm_new.sql` (tabelas novas, aditiva: `negociacoes`, `interacoes`, `pessoas`, `empresas`, `diario`,
+  `config_new`, `push_inscricoes`, `segredos_internos`; funções `painel_gestor(token,…)` e `importar_legado()`) e
+  `0006_agendador_push.sql` (pg_cron 8h30/17h → Edge Function `notificar`). Em dez/2026 o `apply_migration` funcionou direto.
+- Lógica pura em `crm/lib/novo/` (testes `crm/test/novo.test.mjs`). `lib/novo/cotacao.js` é copiado para a Edge Function
+  `cotacao` por `node crm/scripts/copiar-lib-cotacao.mjs` (o teste acusa cópia velha).
+- Edge Functions: `cotacao` (lê o link checkout.cotacao.me), `resumo` (Gemini; segredo `GEMINI_API_KEY`, opcional
+  `GEMINI_MODELO`), `notificar` (Web Push, `verify_jwt: false`, chaves VAPID geradas e guardadas em `segredos_internos`).
+- Ponta a ponta: `crm/e2e/novo.cjs` (mesmas variáveis; Node precisa de `NODE_USE_ENV_PROXY=1` neste ambiente).
+- O funil antigo (Lead → MQL → SQL…) vale só para a versão atual. No `/new` o funil é Captação → Abordagem → Diagnóstico →
+  Cotação → Vistoria → Venda, igual para PF e PJ, e o card é a negociação.
+
 ## Trabalho em andamento
 
 **Secretária CRM** (Claude no celular como interface do CRM): especificação em

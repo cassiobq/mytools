@@ -127,7 +127,7 @@ export function Linha({ negs, interacoes, diario }) {
         const gastos = itens.filter((x) => x.d && x.d.tipo !== 'atividade').reduce((s, x) => s + Number(x.d.valor || 0), 0);
         return (
           <div key={d} className="nv-dia">
-            <div className="nv-dia-cab">{new Date(`${d}T12:00`).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })}
+            <div className="nv-dia-cab"><span className="nv-cap">{new Date(`${d}T12:00`).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })}</span>
               <span className="meta"> · {itens.filter((x) => x.i).length} contato(s){gastos ? ` · ${reais(gastos)} em despesas` : ''}</span></div>
             {itens.map((x, k) => x.i ? (
               <div key={k} className="nv-evento">
