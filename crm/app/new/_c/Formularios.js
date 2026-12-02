@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { Escolha, CampoObservacao } from '../../ui.js';
 import { ETAPAS, ORIGENS, CONTEXTOS, MOTIVOS_PERDA, TIPOS, totalVeiculos } from '../../../lib/novo/funil.js';
-import { opsNovaNegociacao, opsInteracao, opsGanhou, opsPerdeu, resumoSimples } from '../../../lib/novo/operacoes.js';
+import { opsNovaNegociacao, opsInteracao, opsGanhou, opsPerdeu, resumoSimples, momentoDoContato } from '../../../lib/novo/operacoes.js';
 import { somarMeses, mesDe, rotuloMes } from '../../../lib/novo/tempo.js';
 import { blocosDe } from '../../../lib/novo/agenda.js';
 import { hojeISO } from '../../../lib/datas.js';
@@ -30,6 +30,22 @@ function AteOnde({ valor, onChange, minimo }) {
   );
 }
 
+// Data do contato (padrão: hoje) e hora opcional, como no follow-up.
+function DataContato({ dia, hora, onDia, onHora }) {
+  const hoje = hojeISO();
+  const [comHora, setComHora] = useState(Boolean(hora));
+  return (
+    <div className="nv-data-contato">
+      <label className="nv-mini">Data do contato
+        <input type="date" value={dia} max={hoje} onChange={(e) => onDia(e.target.value && e.target.value <= hoje ? e.target.value : hoje)} data-testid="data-contato" />
+      </label>
+      {comHora
+        ? <label className="nv-mini">Hora<input type="time" value={hora || ''} onChange={(e) => onHora(e.target.value || null)} data-testid="hora-contato" /></label>
+        : <button type="button" className="nv-linkbtn" style={{ marginLeft: 0, alignSelf: 'flex-end', paddingBottom: 14 }} onClick={() => setComHora(true)}>+ hora</button>}
+    </div>
+  );
+}
+
 export function FormNova({ onFechar, gravar, base = {} }) {
   const { pessoas, empresas, acaoAtiva, config } = useNovo();
   const dias = blocosDe(config).dias;
@@ -44,6 +60,8 @@ export function FormNova({ onFechar, gravar, base = {} }) {
   const [anotacao, setAnotacao] = useState('');
   const [bruta, setBruta] = useState(null);
   const [proximo, setProximo] = useState({ tipo: 'ligacao' });
+  const [dia, setDia] = useState(hojeISO());
+  const [hora, setHora] = useState(null);
   const [ocupado, setOcupado] = useState(false);
   const pessoaExistente = useMemo(() => {
     const q = pessoa.nome.trim().toLowerCase();
@@ -63,7 +81,7 @@ export function FormNova({ onFechar, gravar, base = {} }) {
       empresa,
       neg: { contexto, origem, indicado_por: origem === 'indicacao' ? indicado : null, etapa, veiculos,
         acao_id: origem === 'pap' ? acaoAtiva?.id || null : null, veio_de: base.veio_de || null },
-      interacao: { anotacao, bruta, tipo: origem === 'pap' ? 'pap' : null },
+      interacao: { anotacao, bruta, tipo: origem === 'pap' ? 'pap' : null, data: momentoDoContato(dia, hora) },
       proximo, dias,
     });
     const ok = await gravar(ops, 'Negociação', true);
@@ -101,6 +119,7 @@ export function FormNova({ onFechar, gravar, base = {} }) {
       <Escolha chips desmarcavel={false} rotulo="Origem" valor={origem} onChange={setOrigem} opcoes={ORIGENS.filter((o) => o.valor !== 'retomada')} />
       {origem === 'pap' && <p className="meta">{acaoAtiva ? `Ação de vendas: ${acaoAtiva.cidade}` : 'Sem ação de vendas ativa.'}</p>}
       {origem === 'indicacao' && <input type="text" placeholder="Indicado por" value={indicado} onChange={(e) => setIndicado(e.target.value)} style={{ marginTop: 8 }} aria-label="Indicado por" />}
+      <DataContato dia={dia} hora={hora} onDia={setDia} onHora={setHora} />
       <AteOnde valor={etapa} onChange={setEtapa} minimo="captacao" />
       <Veiculos valor={veiculos} onChange={setVeiculos} />
       <Anotacao id="nv-anot" valor={anotacao} onChange={setAnotacao} bruta={bruta} onBruta={setBruta} />
@@ -119,15 +138,18 @@ export function FormInteracao({ n, onFechar, gravar }) {
   const [bruta, setBruta] = useState(null);
   const [privada, setPrivada] = useState(false);
   const [proximo, setProximo] = useState({ tipo: n.proximo_tipo || 'ligacao' });
+  const [dia, setDia] = useState(hojeISO());
+  const [hora, setHora] = useState(null);
   const [ocupado, setOcupado] = useState(false);
   const salvar = async () => {
     setOcupado(true);
-    const ok = await gravar(opsInteracao(n, { tipo: tipoI, etapa, anotacao, bruta, privada, proximo, dias }), 'Contato');
+    const ok = await gravar(opsInteracao(n, { tipo: tipoI, etapa, anotacao, bruta, privada, proximo, dias, quando: momentoDoContato(dia, hora) }), 'Contato');
     setOcupado(false);
     if (ok) onFechar();
   };
   return (
     <div className="nv-form">
+      <DataContato dia={dia} hora={hora} onDia={setDia} onHora={setHora} />
       <AteOnde valor={etapa} onChange={setEtapa} minimo={n.etapa} />
       <Anotacao id="nv-anot2" valor={anotacao} onChange={setAnotacao} bruta={bruta} onBruta={setBruta} privada={privada} onPrivada={setPrivada} />
       <Proximo valor={proximo} onChange={setProximo} dias={dias} />

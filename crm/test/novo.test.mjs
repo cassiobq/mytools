@@ -262,3 +262,15 @@ test('editar anotação guarda a primeira versão (transcrição) uma vez só', 
   assert.equal(b.linha.anotacao_bruta, 'aí ele falou né');
   assert.ok(b.linha.editada_em);
 });
+
+test('data do contato: hoje por padrão, dia passado ao meio-dia, hora quando informada, nunca no futuro', async () => {
+  const { momentoDoContato, opsInteracao } = await import('../lib/novo/operacoes.js');
+  const agora = new Date(2026, 11, 3, 15, 40);
+  assert.equal(momentoDoContato('2026-12-03', null, agora), agora);
+  assert.equal(momentoDoContato('2026-12-01', null, agora).getHours(), 12);
+  assert.equal(momentoDoContato('2026-12-01', '09:15', agora).getMinutes(), 15);
+  assert.equal(momentoDoContato('2026-12-05', null, agora), agora);          // futuro → agora
+  assert.equal(momentoDoContato('2026-12-03', '18:00', agora), agora);       // hora futura → agora
+  const [, i] = opsInteracao({ id: 'n', etapa: 'captacao', mes: '2026-12-01' }, { quando: new Date(2026, 11, 1, 9, 15) });
+  assert.equal(new Date(i.linha.data).getDate(), 1);
+});

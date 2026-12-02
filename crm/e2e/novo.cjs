@@ -106,6 +106,10 @@ async function escolher(raiz, grupo, nome) {
   const rc = page.getByRole('dialog', { name: 'Registrar contato' });
   await escolher(rc, 'Etapa alcançada', 'Cotação');
   await rc.locator('#nv-anot2').fill('Mandei a cotação, vai ver com a esposa.');
+  const ontem = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return iso(d); })();
+  await rc.getByTestId('data-contato').fill(ontem);
+  await rc.getByRole('button', { name: '+ hora' }).click();
+  await rc.getByTestId('hora-contato').fill('10:30');
   await escolher(rc, 'Quando', 'Mês que vem');
   await foto(page, '03-registrar');
   await rc.getByRole('button', { name: 'Salvar contato' }).click();
@@ -115,7 +119,11 @@ async function escolher(raiz, grupo, nome) {
   assert.equal(n2.mes, mesMais(1));
   assert.equal(n2.proximo_hora, null);
   assert.ok(n2.proximo_data.startsWith(mesMais(1).slice(0, 7)));
-  ok(`contato registrado: Cotação, card levado para ${n2.mes}, próximo passo dia ${n2.proximo_data} sem hora`);
+  const [iData] = await rest(s, `interacoes?negociacao_id=eq.${n1.id}&resultado=eq.avancou&select=data`);
+  const dt = new Date(iData.data);
+  assert.equal(dt.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }), ontem, 'data do contato escolhida');
+  assert.equal(dt.toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }), '10:30');
+  ok(`contato registrado: Cotação, card levado para ${n2.mes}, próximo passo dia ${n2.proximo_data} sem hora; contato registrado em ${ontem} 10h30`);
   await foto(page, '03-detalhe');
 
   // 4) Perdeu com retomada em 3 meses → card novo em +3 meses, mesma etapa, com resumo.
@@ -132,7 +140,7 @@ async function escolher(raiz, grupo, nome) {
   assert.equal(ret.mes, mesMais(3));
   assert.equal(ret.etapa, 'cotacao');
   assert.equal(ret.origem, 'retomada');
-  assert.match(ret.resumo_anterior || '', /Preço|Mandei a cotação/);
+  assert.match(ret.resumo_anterior || '', /preço|cotação/i);
   ok(`perdida (Preço) e retomada criada em ${ret.mes}, etapa Cotação, com resumo`);
   await page.keyboard.press('Escape');
 

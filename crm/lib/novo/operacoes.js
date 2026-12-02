@@ -50,19 +50,19 @@ export function opsNovaNegociacao({ pessoa, empresa, neg, interacao, proximo, di
   };
   ops.push({ tabela: 'negociacoes', linha });
   if (interacao !== false) {
-    ops.push({ tabela: 'interacoes', linha: { id: novoId(), negociacao_id: id, data: agora.toISOString(), tipo: interacao?.tipo || null,
+    ops.push({ tabela: 'interacoes', linha: { id: novoId(), negociacao_id: id, data: (interacao?.data || agora).toISOString(), tipo: interacao?.tipo || null,
       etapa, resultado: 'criada', anotacao: limpo(interacao?.anotacao), anotacao_bruta: limpo(interacao?.bruta), privada: Boolean(interacao?.privada) } });
   }
   return ops;
 }
 
 // Registrar uma conversa: até onde chegou (nunca volta), anotação e próximo passo.
-export function opsInteracao(neg, { tipo, etapa, anotacao, bruta, privada, proximo, dias, agora = new Date() }) {
+export function opsInteracao(neg, { tipo, etapa, anotacao, bruta, privada, proximo, dias, quando = null, agora = new Date() }) {
   const nova = maisLonge(neg.etapa, etapa || neg.etapa);
   const prox = proximoDe(proximo, dias);
   return [
     { tabela: 'negociacoes', linha: { ...neg, etapa: nova, ...prox, mes: mesDoCard(neg.mes, prox.proximo_data) } },
-    { tabela: 'interacoes', linha: { id: novoId(), negociacao_id: neg.id, data: agora.toISOString(), tipo: tipo || null, etapa: nova,
+    { tabela: 'interacoes', linha: { id: novoId(), negociacao_id: neg.id, data: (quando || agora).toISOString(), tipo: tipo || null, etapa: nova,
       resultado: nova !== neg.etapa ? 'avancou' : 'sem_avanco', anotacao: limpo(anotacao), anotacao_bruta: limpo(bruta), privada: Boolean(privada) } },
   ];
 }
@@ -155,4 +155,18 @@ export function opsEditarAnotacao(i, { anotacao, privada, agora = new Date() }) 
   const nova = limpo(anotacao);
   const original = i.anotacao_bruta ?? (nova !== (i.anotacao ?? null) ? i.anotacao ?? null : null);
   return [{ tabela: 'interacoes', linha: { ...i, anotacao: nova, anotacao_bruta: original, privada: privada ?? i.privada, editada_em: agora.toISOString() } }];
+}
+
+// Data/hora do contato escolhida na tela → instante. Sem hora: agora (se for hoje) ou meio-dia do dia escolhido.
+// Nunca no futuro.
+export function momentoDoContato(dia, hora, agora = new Date()) {
+  const hoje = hojeISO(agora);
+  if (!dia || dia > hoje) return agora;
+  const [a, m, d] = dia.split('-').map(Number);
+  if (hora) {
+    const [h, mi] = hora.split(':').map(Number);
+    const t = new Date(a, m - 1, d, h, mi, 0, 0);
+    return t > agora ? agora : t;
+  }
+  return dia === hoje ? agora : new Date(a, m - 1, d, 12, 0, 0, 0);
 }
