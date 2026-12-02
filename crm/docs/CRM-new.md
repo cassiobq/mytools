@@ -33,6 +33,8 @@ até a captação digital ser validada (não automatizar antes de provar o canal
 - **Diário de bordo:** despesas de acompanhamento (combustível, pedágio...) e atividades que não são venda. Reembolso é à parte.
 - **Anotações editáveis** no histórico do card. Botão **✨ Formalizar** reescreve a transcrição bruta do áudio em linguagem
   formal (Gemini; sem chave, limpeza simples); o consultor confere antes de salvar e a transcrição original fica guardada.
+- **Excluir negociação** (irreversível): aviso + digitar EXCLUIR; apaga o card e o histórico. Toque duplo não cria card
+  repetido (trava no app + regra no banco: 2º card em menos de 1 s é descartado).
 - IA para texto: **Gemini** (Google), não a Anthropic.
 
 ## Onde está

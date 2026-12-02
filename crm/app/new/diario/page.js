@@ -1,7 +1,8 @@
 'use client';
 // Diário de bordo: despesas de acompanhamento (combustível, pedágio...) e atividades que não são venda.
 // Entra no painel dos gestores (menos o que for "só para mim"). Reembolso é assunto à parte.
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { useTrava } from '../_c/useTrava.js';
 import { useNovo } from '../_c/Provider.js';
 import { useUI } from '../_c/Shell.js';
 import CampoNumero from '../../CampoNumero.js';
@@ -28,11 +29,12 @@ export default function Diario() {
   const valido = ehAtividade ? descricao.trim() : Number(valor) > 0;
   const nomeAcao = (id) => acoes.find((a) => a.id === id)?.cidade;
 
-  const salvar = async () => {
+  const trava = useTrava();
+  const salvar = trava(async () => {
     const linha = { id: novoId(), data, tipo, valor: ehAtividade ? null : Number(String(valor).replace(',', '.')), cidade: cidade.trim() || null,
       descricao: descricao.trim() || null, acao_id: acaoAtiva && data === hoje ? acaoAtiva.id : null, privada, criado_em: new Date().toISOString() };
     if (await gravar([{ tabela: 'diario', linha }], ehAtividade ? 'Atividade' : 'Despesa', ehAtividade)) { setValor(''); setDescricao(''); }
-  };
+  });
   return (
     <main>
       <h1>Diário</h1>

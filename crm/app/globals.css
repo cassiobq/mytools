@@ -289,3 +289,4 @@ input[type=time], input[type=month], input[type=tel] { width: 100%; font: inheri
 .nv-cadeado.ativo { background: var(--aviso-bg); color: var(--aviso); border-color: var(--aviso); }
 .nv-data-contato { display: flex; gap: 10px; align-items: flex-end; margin-top: 8px; }
 .nv-data-contato .nv-mini { flex: 1; }
+.nv-excluir { margin-top: 24px; min-height: 44px; font-weight: 600; opacity: .85; }

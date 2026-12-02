@@ -236,6 +236,33 @@ async function escolher(raiz, grupo, nome) {
   await pg.getByText(/Link inválido/).waitFor({ timeout: 20000 });
   ok('token inválido não mostra nada');
 
+  // 9b) Toque duplo em "Salvar" cria um card só; depois, excluir de verdade (com EXCLUIR digitado).
+  await page.goto(`${CRM_URL}/new/`);
+  await page.getByTestId('quadro').waitFor({ timeout: 20000 });
+  const nomeDup = `_Teste duplo ${marca}`;
+  await page.getByTestId('nova-negociacao').click();
+  const dlgD = page.getByRole('dialog', { name: 'Nova negociação' });
+  await dlgD.getByPlaceholder('Nome', { exact: true }).fill(nomeDup);
+  await dlgD.getByRole('button', { name: 'Salvar negociação' }).dblclick();
+  await esperarSalvo(page, 'Negociação');
+  await new Promise((r) => setTimeout(r, 1500));
+  const dups = await rest(s, `negociacoes?titulo=eq.${encodeURIComponent(nomeDup)}&select=id`);
+  assert.equal(dups.length, 1, `toque duplo criou ${dups.length} cards`);
+  ok('toque duplo em "Salvar" cria um card só');
+  await page.getByTestId('quadro').getByText(nomeDup).click();
+  const detE = page.getByRole('dialog', { name: nomeDup });
+  await detE.getByTestId('excluir-card').click();
+  const dlgE = page.getByRole('dialog', { name: 'Excluir negociação' });
+  const botaoE = dlgE.getByRole('button', { name: 'Excluir para sempre' });
+  assert.equal(await botaoE.isDisabled(), true, 'sem digitar EXCLUIR o botão fica desligado');
+  await dlgE.locator('#confirma-excluir').fill('excluir');
+  await botaoE.click();
+  await dlgE.waitFor({ state: 'detached', timeout: 20000 });
+  assert.equal((await rest(s, `negociacoes?id=eq.${dups[0].id}&select=id`)).length, 0);
+  assert.equal((await rest(s, `interacoes?negociacao_id=eq.${dups[0].id}&select=id`)).length, 0);
+  assert.equal(await page.getByTestId('quadro').getByText(nomeDup).count(), 0);
+  ok('excluir: aviso, digitar EXCLUIR e o card some do banco (com o histórico) e do quadro');
+
   // 10) Sem sinal: fica pendente e sobe sozinho depois.
   await page.goto(`${CRM_URL}/new/`);
   await page.getByTestId('quadro').waitFor({ timeout: 20000 });

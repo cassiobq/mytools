@@ -29,6 +29,8 @@ branch onde está o código (ver Deploy).
 - **Regra nº 1:** só mostrar "salvo" depois que o banco confirmou; sem sinal fica "pendente" na fila do
   aparelho e é reenviado sozinho; o id é gerado no cliente (reenvio nunca duplica).
 - **Nada é apagado** pela aplicação: arquivar/bandeira/perdido. RLS em todas as tabelas, só o dono.
+  Exceção pedida pelo usuário (dez/2026): no `/new`, **excluir negociação** de verdade, com aviso e "EXCLUIR" digitado,
+  pela função `excluir_negociacao` (apaga o card e as interações; pessoa e empresa ficam). A API segue sem DELETE direto.
 - Funil: Lead (empresa abordada) → MQL (2ª reunião agendada) → SQL (em cotação) → Venda → Associado.
   Lead e MQL em **empresas**; SQL, Venda e Associado em **veículos**. Tudo por eventos em `contatos`.
 - Só PAP empresas. A cidade vem da **ação de vendas** ativa (a última criada).
@@ -70,7 +72,8 @@ Versão nova, no mesmo site, em `crm/app/new/` (a versão atual em `/` continua 
 Especificação e decisões do usuário: `crm/docs/CRM-new.md` (não reabrir sem motivo).
 - Banco: migração `0005_crm_new.sql` (tabelas novas, aditiva: `negociacoes`, `interacoes`, `pessoas`, `empresas`, `diario`,
   `config_new`, `push_inscricoes`, `segredos_internos`; funções `painel_gestor(token,…)` e `importar_legado()`) e
-  `0006_agendador_push.sql` (pg_cron 8h30/17h → Edge Function `notificar`) e `0007_anotacao_bruta.sql` (transcrição original da anotação). Em dez/2026 o `apply_migration` funcionou direto.
+  `0006_agendador_push.sql` (pg_cron 8h30/17h → Edge Function `notificar`) `0007_anotacao_bruta.sql` (transcrição original da anotação) e `0008_excluir_e_duplo_clique.sql` (excluir negociação;
+  2º card do mesmo usuário em menos de 1 s é descartado). Em dez/2026 o `apply_migration` funcionou direto.
 - Lógica pura em `crm/lib/novo/` (testes `crm/test/novo.test.mjs`). `lib/novo/cotacao.js` é copiado para a Edge Function
   `cotacao` por `node crm/scripts/copiar-lib-cotacao.mjs` (o teste acusa cópia velha).
 - Edge Functions: `cotacao` (lê o link checkout.cotacao.me), `resumo` (Gemini; segredo `GEMINI_API_KEY`, opcional

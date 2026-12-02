@@ -1,6 +1,7 @@
 'use client';
 // Card aberto: tudo da negociação e o que dá para fazer com ela.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useTrava } from './useTrava.js';
 import { Dialogo, linkWhats } from '../../componentes.js';
 import { Escolha } from '../../ui.js';
 import { rotuloEtapa, rotuloOrigem, tipo, totalVeiculos, CONTEXTOS } from '../../../lib/novo/funil.js';
@@ -33,7 +34,7 @@ export default function Detalhe({ id, onFechar, gravar, onNova }) {
   const hist = interacoesDe.get(n.id) || [];
   const comp = compromissoDe(n, pessoas);
   const fechar = () => (modo ? setModo(null) : onFechar());
-  const titulo = { contato: 'Registrar contato', ganhou: 'Venda concretizada', perdeu: 'Negociação perdida', remarcar: 'Remarcar', editar: 'Editar negociação', apoio: 'Pedir apoio ao gestor' }[modo] || n.titulo;
+  const titulo = { excluir: 'Excluir negociação', contato: 'Registrar contato', ganhou: 'Venda concretizada', perdeu: 'Negociação perdida', remarcar: 'Remarcar', editar: 'Editar negociação', apoio: 'Pedir apoio ao gestor' }[modo] || n.titulo;
 
   return (
     <Dialogo titulo={titulo} onFechar={fechar}>
@@ -43,6 +44,7 @@ export default function Detalhe({ id, onFechar, gravar, onNova }) {
       {modo === 'remarcar' && <Remarcar n={n} gravar={gravar} dias={dias} onFechar={() => setModo(null)} />}
       {modo === 'editar' && <Editar n={n} gravar={gravar} onFechar={() => setModo(null)} />}
       {modo === 'apoio' && <Apoio n={n} gravar={gravar} onFechar={() => setModo(null)} />}
+      {modo === 'excluir' && <Excluir n={n} nInteracoes={hist.length} onCancelar={() => setModo(null)} onExcluido={onFechar} />}
       {!modo && (
         <div className="nv-detalhe" data-testid="detalhe">
           <div className="nv-tags">
@@ -123,6 +125,7 @@ export default function Detalhe({ id, onFechar, gravar, onNova }) {
               )}
             </div>
           ))}
+          <button type="button" className="btn perigo nv-excluir" onClick={() => setModo('excluir')} data-testid="excluir-card">Excluir negociação</button>
         </div>
       )}
     </Dialogo>
@@ -151,10 +154,11 @@ function Editar({ n, gravar, onFechar }) {
   const [contexto, setContexto] = useState(n.contexto);
   const [veiculos, setVeiculos] = useState(n.veiculos || []);
   const [valor, setValor] = useState(n.valor_mensal ?? '');
-  const salvar = async () => {
+  const trava = useTrava();
+  const salvar = trava(async () => {
     const ok = await gravar(opsEditar(n, { titulo: titulo.trim() || n.titulo, contexto, veiculos, valor_mensal: valor === '' ? null : Number(valor) }), 'Negociação', true);
     if (ok) onFechar();
-  };
+  });
   return (
     <div className="nv-form">
       <label className="rot" htmlFor="ed-titulo">Nome do card</label>
@@ -194,6 +198,39 @@ function EditarAnotacao({ i, gravar, onFechar }) {
       <div className="acoes">
         <button type="button" className="btn" onClick={async () => { if (await gravar(opsEditarAnotacao(i, { anotacao: texto, privada }), 'Anotação', true)) onFechar(); }}>Salvar anotação</button>
         <button type="button" className="btn sec" onClick={onFechar}>Cancelar</button>
+      </div>
+    </div>
+  );
+}
+
+// Exclusão de verdade (irreversível): apaga o card e todo o histórico dele. Pede para digitar EXCLUIR.
+function Excluir({ n, nInteracoes, onCancelar, onExcluido }) {
+  const { sb, online, sincronizarAgora } = useNovo();
+  const [texto, setTexto] = useState('');
+  const [estado, setEstado] = useState(null);
+  const trava = useTrava();
+  const ok = texto.trim().toUpperCase() === 'EXCLUIR';
+  const excluir = trava(async () => {
+    setEstado({ excluindo: true });
+    const { data, error } = await sb.rpc('excluir_negociacao', { p_id: n.id });
+    if (error || !data) { setEstado({ erro: error?.message || 'Não encontrei a negociação.' }); return; }
+    await sincronizarAgora();
+    onExcluido();
+  });
+  return (
+    <div className="nv-form">
+      <div className="dica perigo">
+        ⚠️ <strong>Excluir “{n.titulo}”?</strong><br />
+        Isso apaga o card e {nInteracoes ? `os ${nInteracoes} registros do histórico (contatos e anotações)` : 'o histórico'}. <strong>Não dá para desfazer.</strong><br />
+        Ele some do quadro, do painel, das metas e do painel dos gestores. A pessoa e a empresa continuam cadastradas.
+      </div>
+      <label className="rot" htmlFor="confirma-excluir">Para confirmar, digite EXCLUIR</label>
+      <input id="confirma-excluir" type="text" autoComplete="off" autoCapitalize="characters" value={texto} onChange={(e) => setTexto(e.target.value)} />
+      {!online && <p className="erro-txt">Precisa de conexão para excluir.</p>}
+      {estado?.erro && <p className="erro-txt">Não foi possível excluir: {estado.erro}</p>}
+      <div className="acoes">
+        <button type="button" className="btn sec" onClick={onCancelar}>Cancelar</button>
+        <button type="button" className="btn perigo" disabled={!ok || !online || estado?.excluindo} onClick={excluir}>{estado?.excluindo ? 'Excluindo…' : 'Excluir para sempre'}</button>
       </div>
     </div>
   );

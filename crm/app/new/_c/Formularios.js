@@ -1,7 +1,8 @@
 'use client';
 // Formulários do CRM novo: nova negociação, registrar conversa, encerrar (ganhou/perdeu) e pedir apoio.
 // A ferramenta apoia, não conduz: nada de roteiro. Você registra até onde chegou, a anotação e o próximo passo.
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { useTrava } from './useTrava.js';
 import { Escolha, CampoObservacao } from '../../ui.js';
 import { ETAPAS, ORIGENS, CONTEXTOS, MOTIVOS_PERDA, TIPOS, totalVeiculos } from '../../../lib/novo/funil.js';
 import { opsNovaNegociacao, opsInteracao, opsGanhou, opsPerdeu, resumoSimples, momentoDoContato } from '../../../lib/novo/operacoes.js';
@@ -73,7 +74,8 @@ export function FormNova({ onFechar, gravar, base = {} }) {
   }, [empresaNome, empresas, empresaSel]);
   const valido = (pessoa.nome.trim() || pessoa.id || empresaNome.trim()) && proximoValido(proximo);
 
-  const salvar = async () => {
+  const trava = useTrava();
+  const salvar = trava(async () => {
     setOcupado(true);
     const empresa = empresaSel || (empresaNome.trim() ? { nome: empresaNome, cidade: acaoAtiva?.cidade || null } : null);
     const ops = opsNovaNegociacao({
@@ -87,7 +89,7 @@ export function FormNova({ onFechar, gravar, base = {} }) {
     const ok = await gravar(ops, 'Negociação', true);
     setOcupado(false);
     if (ok) onFechar();
-  };
+  });
 
   return (
     <div className="nv-form">
@@ -141,12 +143,13 @@ export function FormInteracao({ n, onFechar, gravar }) {
   const [dia, setDia] = useState(hojeISO());
   const [hora, setHora] = useState(null);
   const [ocupado, setOcupado] = useState(false);
-  const salvar = async () => {
+  const trava = useTrava();
+  const salvar = trava(async () => {
     setOcupado(true);
     const ok = await gravar(opsInteracao(n, { tipo: tipoI, etapa, anotacao, bruta, privada, proximo, dias, quando: momentoDoContato(dia, hora) }), 'Contato');
     setOcupado(false);
     if (ok) onFechar();
-  };
+  });
   return (
     <div className="nv-form">
       <DataContato dia={dia} hora={hora} onDia={setDia} onHora={setHora} />
@@ -163,10 +166,11 @@ export function FormGanhou({ n, onFechar, gravar }) {
   const [valor, setValor] = useState(n.valor_mensal ?? '');
   const [anotacao, setAnotacao] = useState('');
   const [bruta, setBruta] = useState(null);
-  const salvar = async () => {
+  const trava = useTrava();
+  const salvar = trava(async () => {
     const ok = await gravar(opsGanhou(n, { veiculos, valor_mensal: valor === '' ? null : Number(valor), anotacao, bruta }), 'Venda', true);
     if (ok) onFechar();
-  };
+  });
   return (
     <div className="nv-form">
       <p className="dica ok">Venda concretizada (vistoria feita). O card fica azul-claro e sai do quadro na virada do mês.</p>
@@ -198,7 +202,8 @@ export function FormPerdeu({ n, onFechar, gravar }) {
     ...(venc && venc > mesDe(hoje) ? [{ rotulo: `No vencimento (${rotuloMes(venc)})`, mes: venc }] : []),
   ];
   const motivoFinal = motivo === 'Outro' ? (outro.trim() || 'Outro') : motivo;
-  const salvar = async () => {
+  const trava = useTrava();
+  const salvar = trava(async () => {
     const pessoas = (n.pessoa_ids || []).map((id) => pessoasPorId.get(id)).filter(Boolean);
     const ints = [...(interacoesDe.get(n.id) || []), ...(anotacao.trim() ? [{ data: new Date().toISOString(), anotacao: anotacao.trim() }] : [])];
     let resumo = retomar ? resumoSimples(n, { interacoes: ints, pessoas, empresa, motivo: motivoFinal }) : null;
@@ -211,7 +216,7 @@ export function FormPerdeu({ n, onFechar, gravar }) {
     }
     const ok = await gravar(opsPerdeu(n, { motivo: motivoFinal, anotacao, bruta, retomada: retomar ? { mes: retomar } : null, resumo, dias }), 'Negociação perdida', true);
     if (ok) onFechar();
-  };
+  });
   return (
     <div className="nv-form">
       <p className="meta">A negociação foi perdida; o lead não. Ela fica rosa no quadro, com o motivo, para os relatórios.</p>

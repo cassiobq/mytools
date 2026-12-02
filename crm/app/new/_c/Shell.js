@@ -3,7 +3,7 @@
 // menu e as janelas do card e da nova negociação, disponíveis em qualquer tela.
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNovo } from './Provider.js';
 import { Dialogo } from '../../componentes.js';
 import { useAviso, textoDoStatus } from '../../ui.js';
@@ -126,7 +126,11 @@ function Privado({ children }) {
   const ativ = useMemo(() => contarAtividades(negs, hoje), [negs, hoje]);
   const lista = useMemo(() => alertas({ negs, interacoes, config, hoje, veiculosDe: totalVeiculos }), [negs, interacoes, config, hoje]);
 
+  // Trava contra toque duplo: enquanto uma gravação está em andamento, outra é ignorada.
+  const gravando = useRef(false);
   const gravar = useCallback(async (ops, oQue, feminino = false) => {
+    if (gravando.current) return false;
+    gravando.current = true;
     try {
       const status = await gravarOps(ops);
       mostrar(status, textoDoStatus(status, oQue, feminino));
@@ -134,6 +138,8 @@ function Privado({ children }) {
     } catch (e) {
       mostrar('erro', `Não foi possível guardar: ${e.message || e}`);
       return false;
+    } finally {
+      gravando.current = false;
     }
   }, [gravarOps, mostrar]);
 
