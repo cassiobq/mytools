@@ -51,19 +51,19 @@ export function opsNovaNegociacao({ pessoa, empresa, neg, interacao, proximo, di
   ops.push({ tabela: 'negociacoes', linha });
   if (interacao !== false) {
     ops.push({ tabela: 'interacoes', linha: { id: novoId(), negociacao_id: id, data: agora.toISOString(), tipo: interacao?.tipo || null,
-      etapa, resultado: 'criada', anotacao: limpo(interacao?.anotacao), privada: Boolean(interacao?.privada) } });
+      etapa, resultado: 'criada', anotacao: limpo(interacao?.anotacao), anotacao_bruta: limpo(interacao?.bruta), privada: Boolean(interacao?.privada) } });
   }
   return ops;
 }
 
 // Registrar uma conversa: até onde chegou (nunca volta), anotação e próximo passo.
-export function opsInteracao(neg, { tipo, etapa, anotacao, privada, proximo, dias, agora = new Date() }) {
+export function opsInteracao(neg, { tipo, etapa, anotacao, bruta, privada, proximo, dias, agora = new Date() }) {
   const nova = maisLonge(neg.etapa, etapa || neg.etapa);
   const prox = proximoDe(proximo, dias);
   return [
     { tabela: 'negociacoes', linha: { ...neg, etapa: nova, ...prox, mes: mesDoCard(neg.mes, prox.proximo_data) } },
     { tabela: 'interacoes', linha: { id: novoId(), negociacao_id: neg.id, data: agora.toISOString(), tipo: tipo || null, etapa: nova,
-      resultado: nova !== neg.etapa ? 'avancou' : 'sem_avanco', anotacao: limpo(anotacao), privada: Boolean(privada) } },
+      resultado: nova !== neg.etapa ? 'avancou' : 'sem_avanco', anotacao: limpo(anotacao), anotacao_bruta: limpo(bruta), privada: Boolean(privada) } },
   ];
 }
 
@@ -74,24 +74,24 @@ export function opsRemarcar(neg, proximo, dias) {
 }
 
 // Venda concretizada.
-export function opsGanhou(neg, { veiculos, valor_mensal, anotacao, agora = new Date() } = {}) {
+export function opsGanhou(neg, { veiculos, valor_mensal, anotacao, bruta, agora = new Date() } = {}) {
   const linha = { ...neg, status: 'ganha', etapa: 'venda', encerrada_em: agora.toISOString(), proximo_tipo: null, proximo_data: null, proximo_hora: null };
   if (veiculos) linha.veiculos = veiculos;
   if (valor_mensal !== undefined) linha.valor_mensal = valor_mensal;
   return [
     { tabela: 'negociacoes', linha },
-    { tabela: 'interacoes', linha: { id: novoId(), negociacao_id: neg.id, data: agora.toISOString(), etapa: 'venda', resultado: 'ganha', anotacao: limpo(anotacao) } },
+    { tabela: 'interacoes', linha: { id: novoId(), negociacao_id: neg.id, data: agora.toISOString(), etapa: 'venda', resultado: 'ganha', anotacao: limpo(anotacao), anotacao_bruta: limpo(bruta) } },
   ];
 }
 
 // Negociação perdida (o lead não morre): opcionalmente já cria a retomada no mês escolhido, na mesma etapa,
 // com o resumo da negociação anterior.
-export function opsPerdeu(neg, { motivo, anotacao, retomada, resumo, dias, agora = new Date() }) {
+export function opsPerdeu(neg, { motivo, anotacao, bruta, retomada, resumo, dias, agora = new Date() }) {
   const ops = [
     { tabela: 'negociacoes', linha: { ...neg, status: 'perdida', motivo_perda: limpo(motivo) || 'Sem motivo', encerrada_em: agora.toISOString(),
       proximo_tipo: null, proximo_data: null, proximo_hora: null } },
     { tabela: 'interacoes', linha: { id: novoId(), negociacao_id: neg.id, data: agora.toISOString(), etapa: neg.etapa, resultado: 'perdida',
-      anotacao: [limpo(motivo), limpo(anotacao)].filter(Boolean).join(' · ') || null } },
+      anotacao: [limpo(motivo), limpo(anotacao)].filter(Boolean).join(' · ') || null, anotacao_bruta: limpo(bruta) } },
   ];
   if (retomada?.mes) {
     const id = novoId();
@@ -148,4 +148,11 @@ export function resumoSimples(neg, { interacoes = [], pessoas = [], empresa = nu
   }
   if (motivo) linhas.push(`Não fechou: ${motivo}.`);
   return linhas.join('\n');
+}
+
+// Editar uma anotação já registrada. A primeira versão (transcrição do áudio) fica guardada em anotacao_bruta.
+export function opsEditarAnotacao(i, { anotacao, privada, agora = new Date() }) {
+  const nova = limpo(anotacao);
+  const original = i.anotacao_bruta ?? (nova !== (i.anotacao ?? null) ? i.anotacao ?? null : null);
+  return [{ tabela: 'interacoes', linha: { ...i, anotacao: nova, anotacao_bruta: original, privada: privada ?? i.privada, editada_em: agora.toISOString() } }];
 }

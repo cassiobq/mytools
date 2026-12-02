@@ -275,3 +275,6 @@ input[type=time], input[type=month], input[type=tel] { width: 100%; font: inheri
 .nv-taxa span:first-child { flex: 1; font-size: .95rem; }
 .nv-taxa input { flex: 0 0 76px; width: 76px; text-align: right; }
 .nv-linkbtn { background: none; border: 0; color: var(--primaria); font: inherit; font-weight: 600; text-decoration: underline; margin-left: 8px; padding: 0; }
+.nv-formal { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.nv-formal .opcao { min-height: 40px; padding: 6px 12px; }
+.nv-editar-anot { background: var(--card); border: 1px solid var(--borda); border-radius: 12px; padding: 8px; margin-top: 6px; }

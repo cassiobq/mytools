@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Dialogo, linkWhats } from '../../componentes.js';
 import { Escolha } from '../../ui.js';
 import { rotuloEtapa, rotuloOrigem, tipo, totalVeiculos, CONTEXTOS } from '../../../lib/novo/funil.js';
-import { opsLevarAdiante, opsReabrir, opsApoio, opsEditar, opsRemarcar } from '../../../lib/novo/operacoes.js';
+import { opsLevarAdiante, opsReabrir, opsApoio, opsEditar, opsRemarcar, opsEditarAnotacao } from '../../../lib/novo/operacoes.js';
 import { compromissoDe, blocosDe } from '../../../lib/novo/agenda.js';
 import { linkAgenda } from '../../../lib/agenda.js';
 import { somarMeses, rotuloMes } from '../../../lib/novo/tempo.js';
@@ -16,12 +16,14 @@ import Proximo, { proximoValido } from './Proximo.js';
 import { descreverProximo } from './Card.js';
 import { useNovo } from './Provider.js';
 import CampoNumero from '../../CampoNumero.js';
+import Anotacao from './Anotacao.js';
 
 const RESULTADO = { criada: 'Card criado', avancou: 'Avançou', sem_avanco: 'Contato', ganha: 'Venda', perdida: 'Perdida', adiada: 'Adiada', apoio: 'Apoio' };
 
 export default function Detalhe({ id, onFechar, gravar, onNova }) {
   const { negs, pessoasPorId, empresasPorId, interacoesDe, config } = useNovo();
   const [modo, setModo] = useState(null);
+  const [editando, setEditando] = useState(null);
   const n = negs.find((x) => x.id === id);
   if (!n) return null;
   const dias = blocosDe(config).dias;
@@ -108,7 +110,17 @@ export default function Detalhe({ id, onFechar, gravar, onNova }) {
             <div key={i.id} className="nv-hist">
               <div className="meta">{new Date(i.data).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} · {RESULTADO[i.resultado] || 'Contato'}
                 {i.tipo ? ` · ${tipo(i.tipo).rotulo}` : ''}{i.etapa ? ` · ${rotuloEtapa(i.etapa)}` : ''}{i.privada ? ' · 🔒 só para mim' : ''}</div>
-              {i.anotacao && <div>{i.anotacao}</div>}
+              {editando === i.id ? (
+                <EditarAnotacao i={i} gravar={gravar} onFechar={() => setEditando(null)} />
+              ) : (
+                <>
+                  {i.anotacao && <div>{i.anotacao}</div>}
+                  {i.editada_em && <div className="meta">editada{i.anotacao_bruta ? ' · original guardada' : ''}</div>}
+                  <button type="button" className="nv-linkbtn" style={{ marginLeft: 0 }} onClick={() => setEditando(i.id)} data-testid="editar-anotacao">
+                    {i.anotacao ? 'Editar' : 'Escrever anotação'}
+                  </button>
+                </>
+              )}
             </div>
           ))}
         </div>
@@ -166,6 +178,23 @@ function Apoio({ n, gravar, onFechar }) {
       <div className="acoes">
         <button type="button" className="btn" disabled={!texto.trim()} onClick={async () => { if (await gravar(opsApoio(n, texto), 'Pedido de apoio')) onFechar(); }}>Pedir apoio</button>
         {n.apoio && <button type="button" className="btn sec" onClick={async () => { if (await gravar(opsApoio(n, null), 'Apoio resolvido')) onFechar(); }}>Resolvido</button>}
+      </div>
+    </div>
+  );
+}
+
+function EditarAnotacao({ i, gravar, onFechar }) {
+  const [texto, setTexto] = useState(i.anotacao || '');
+  const [bruta, setBruta] = useState(i.anotacao_bruta || null);
+  const [privada, setPrivada] = useState(Boolean(i.privada));
+  return (
+    <div className="nv-editar-anot">
+      <Anotacao id={`ed-${i.id}`} valor={texto} onChange={setTexto} bruta={bruta} onBruta={setBruta} />
+      {i.anotacao_bruta && <details className="meta"><summary>Ver transcrição original</summary>{i.anotacao_bruta}</details>}
+      <label className="check"><input type="checkbox" checked={privada} onChange={(e) => setPrivada(e.target.checked)} /> Só para mim</label>
+      <div className="acoes">
+        <button type="button" className="btn" onClick={async () => { if (await gravar(opsEditarAnotacao(i, { anotacao: texto, privada }), 'Anotação', true)) onFechar(); }}>Salvar anotação</button>
+        <button type="button" className="btn sec" onClick={onFechar}>Cancelar</button>
       </div>
     </div>
   );

@@ -31,6 +31,8 @@ até a captação digital ser validada (não automatizar antes de provar o canal
 - **Painel do consultor** (celular primeiro) e **painel dos gestores** por link secreto e revogável, sem login: produtividade,
   linha do tempo com anotações (menos as "só para mim"), diário e pedidos de apoio. Nunca telefone nem placa.
 - **Diário de bordo:** despesas de acompanhamento (combustível, pedágio...) e atividades que não são venda. Reembolso é à parte.
+- **Anotações editáveis** no histórico do card. Botão **✨ Formalizar** reescreve a transcrição bruta do áudio em linguagem
+  formal (Gemini; sem chave, limpeza simples); o consultor confere antes de salvar e a transcrição original fica guardada.
 - IA para texto: **Gemini** (Google), não a Anthropic.
 
 ## Onde está

@@ -242,3 +242,23 @@ test('metas atreladas ao mês: cada mês a sua; sem meta própria, herda a do ú
   assert.equal(metasPorEtapa(metasDoMes(m, '2027-01-01')).vistoria, 60); // 30 / 0,5
   assert.equal(metasDoMes({}, '2026-12-01').placas, null);
 });
+
+test('formalizar sem IA: tira vícios de fala e acerta pontuação, sem mudar o sentido', async () => {
+  const { formalizarSimples } = await import('../lib/novo/formalizar.js');
+  assert.equal(formalizarSimples('aí ele falou né que tá satisfeito com a porto tipo assim mas que que vence em março'),
+    'Ele falou que tá satisfeito com a porto mas que vence em março.');
+  assert.equal(formalizarSimples('  hã quer cotação do onix . vai ver com a esposa'), 'Quer cotação do onix. Vai ver com a esposa.');
+  assert.equal(formalizarSimples('Tipo de veículo: caminhão'), 'Tipo de veículo: caminhão.');
+  assert.equal(formalizarSimples(''), '');
+});
+
+test('editar anotação guarda a primeira versão (transcrição) uma vez só', async () => {
+  const { opsEditarAnotacao } = await import('../lib/novo/operacoes.js');
+  const i = { id: 'i1', negociacao_id: 'n', anotacao: 'aí ele falou né', anotacao_bruta: null, privada: false };
+  const [a] = opsEditarAnotacao(i, { anotacao: 'Ele falou.' });
+  assert.equal(a.linha.anotacao, 'Ele falou.');
+  assert.equal(a.linha.anotacao_bruta, 'aí ele falou né');
+  const [b] = opsEditarAnotacao(a.linha, { anotacao: 'Ele falou que sim.' });
+  assert.equal(b.linha.anotacao_bruta, 'aí ele falou né');
+  assert.ok(b.linha.editada_em);
+});

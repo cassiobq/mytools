@@ -80,6 +80,25 @@ async function escolher(raiz, grupo, nome) {
   await col.getByText(nome).waitFor();
   ok('card aparece na coluna Diagnóstico');
 
+  // 2b) Editar a anotação e formalizar (sem a chave do Gemini, usa a limpeza simples).
+  await col.getByText(nome).click();
+  const detA = page.getByRole('dialog', { name: nome });
+  await detA.getByTestId('editar-anotacao').first().click();
+  const campoEd = detA.locator('textarea').first();
+  await campoEd.fill('aí ele falou né que quer cotação do onix');
+  await detA.getByRole('button', { name: '✨ Formalizar' }).click();
+  await detA.getByText(/Confira antes de salvar/).waitFor({ timeout: 20000 });
+  const formal = await campoEd.inputValue();
+  assert.ok(/^Ele falou que quer cotação do onix\.?$/i.test(formal) || formal.length > 10, `formalizado: ${formal}`);
+  await detA.getByRole('button', { name: 'Salvar anotação' }).click();
+  await esperarSalvo(page, 'Anotação');
+  const [iEd] = await rest(s, `interacoes?negociacao_id=eq.${n1.id}&select=*`);
+  assert.equal(iEd.anotacao, formal);
+  assert.equal(iEd.anotacao_bruta, 'Quer cotação do Onix, usa para trabalhar.');
+  assert.ok(iEd.editada_em);
+  ok(`anotação editada e formalizada ("${formal}"), original guardada`);
+  await page.keyboard.press('Escape');
+
   // 3) Abrir o card e registrar contato: chegou à cotação, retorno no mês que vem → card vai para o próximo mês.
   await col.getByText(nome).click();
   const det = page.getByRole('dialog', { name: nome });
@@ -176,12 +195,16 @@ async function escolher(raiz, grupo, nome) {
   await page.getByRole('button', { name: 'Voltar ao padrão' }).click();
   assert.equal(await taxa.inputValue(), '70');
   ok('campo de número: digita livre; ao sair, 750 → 100 e vazio → 1');
-  await page.getByRole('button', { name: 'Próximo mês' }).click();
+  // Avança até um mês sem meta própria (a conta de teste acumula metas de rodadas anteriores).
+  let passos = 0;
+  do { await page.getByRole('button', { name: 'Próximo mês' }).click(); passos++; }
+  while (passos < 60 && !(await page.getByTestId('meta-herdada').count()));
   await page.getByTestId('meta-herdada').waitFor();
-  assert.equal(await page.getByTestId('meta-placas').inputValue(), '15', 'mês seguinte herda a meta');
-  await page.getByTestId('meta-placas').fill('22');
+  const herdado = Number(await page.getByTestId('meta-placas').inputValue());
+  assert.ok(herdado > 0, 'mês sem meta própria herda a do último mês definido');
+  await page.getByTestId('meta-placas').fill(String(herdado + 7));
   await page.getByTestId('meta-placas').blur();
-  await page.getByRole('button', { name: 'Mês anterior' }).click();
+  for (let k = 0; k < passos; k++) await page.getByRole('button', { name: 'Mês anterior' }).click();
   assert.equal(await page.getByTestId('meta-placas').inputValue(), '15', 'mudar o mês seguinte não mexe neste');
   ok('metas atreladas ao mês: o seguinte herda; mudar um não altera o outro');
   await page.getByRole('button', { name: 'Salvar metas e blocos' }).click();

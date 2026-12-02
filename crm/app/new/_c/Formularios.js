@@ -10,6 +10,7 @@ import { blocosDe } from '../../../lib/novo/agenda.js';
 import { hojeISO } from '../../../lib/datas.js';
 import Proximo, { proximoValido } from './Proximo.js';
 import { Veiculos } from './Campos.js';
+import Anotacao from './Anotacao.js';
 import { useNovo } from './Provider.js';
 import CampoNumero from '../../CampoNumero.js';
 
@@ -40,6 +41,7 @@ export function FormNova({ onFechar, gravar, base = {} }) {
   const [etapa, setEtapa] = useState('abordagem');
   const [veiculos, setVeiculos] = useState([]);
   const [anotacao, setAnotacao] = useState('');
+  const [bruta, setBruta] = useState(null);
   const [proximo, setProximo] = useState({ tipo: 'ligacao' });
   const [ocupado, setOcupado] = useState(false);
   const pessoaExistente = useMemo(() => {
@@ -60,7 +62,7 @@ export function FormNova({ onFechar, gravar, base = {} }) {
       empresa,
       neg: { contexto, origem, indicado_por: origem === 'indicacao' ? indicado : null, etapa, veiculos,
         acao_id: origem === 'pap' ? acaoAtiva?.id || null : null, veio_de: base.veio_de || null },
-      interacao: { anotacao, tipo: origem === 'pap' ? 'pap' : null },
+      interacao: { anotacao, bruta, tipo: origem === 'pap' ? 'pap' : null },
       proximo, dias,
     });
     const ok = await gravar(ops, 'Negociação', true);
@@ -101,7 +103,7 @@ export function FormNova({ onFechar, gravar, base = {} }) {
       <AteOnde valor={etapa} onChange={setEtapa} minimo="captacao" />
       <Veiculos valor={veiculos} onChange={setVeiculos} />
       <label className="rot" htmlFor="nv-anot">Anotação</label>
-      <CampoObservacao id="nv-anot" valor={anotacao} onChange={setAnotacao} />
+      <Anotacao id="nv-anot" valor={anotacao} onChange={setAnotacao} bruta={bruta} onBruta={setBruta} />
       <Proximo valor={proximo} onChange={setProximo} dias={dias} />
       <div className="salvar-fixo"><button type="button" className="btn" disabled={!valido || ocupado} onClick={salvar}>Salvar negociação</button></div>
     </div>
@@ -114,12 +116,13 @@ export function FormInteracao({ n, onFechar, gravar }) {
   const [tipoI, setTipoI] = useState(n.proximo_tipo || null);
   const [etapa, setEtapa] = useState(n.etapa === 'venda' ? 'vistoria' : n.etapa);
   const [anotacao, setAnotacao] = useState('');
+  const [bruta, setBruta] = useState(null);
   const [privada, setPrivada] = useState(false);
   const [proximo, setProximo] = useState({ tipo: n.proximo_tipo || 'ligacao' });
   const [ocupado, setOcupado] = useState(false);
   const salvar = async () => {
     setOcupado(true);
-    const ok = await gravar(opsInteracao(n, { tipo: tipoI, etapa, anotacao, privada, proximo, dias }), 'Contato');
+    const ok = await gravar(opsInteracao(n, { tipo: tipoI, etapa, anotacao, bruta, privada, proximo, dias }), 'Contato');
     setOcupado(false);
     if (ok) onFechar();
   };
@@ -129,7 +132,7 @@ export function FormInteracao({ n, onFechar, gravar }) {
       <Escolha chips rotulo="Tipo de contato" valor={tipoI} onChange={setTipoI} opcoes={TIPOS.map((t) => ({ valor: t.valor, rotulo: `${t.ico} ${t.rotulo}` }))} />
       <AteOnde valor={etapa} onChange={setEtapa} minimo={n.etapa} />
       <label className="rot" htmlFor="nv-anot2">Anotação</label>
-      <CampoObservacao id="nv-anot2" valor={anotacao} onChange={setAnotacao} />
+      <Anotacao id="nv-anot2" valor={anotacao} onChange={setAnotacao} bruta={bruta} onBruta={setBruta} />
       <label className="check"><input type="checkbox" checked={privada} onChange={(e) => setPrivada(e.target.checked)} /> Só para mim (não aparece para os gestores)</label>
       <Proximo valor={proximo} onChange={setProximo} dias={dias} />
       <div className="salvar-fixo"><button type="button" className="btn" disabled={!proximoValido(proximo) || ocupado} onClick={salvar}>Salvar contato</button></div>
@@ -141,8 +144,9 @@ export function FormGanhou({ n, onFechar, gravar }) {
   const [veiculos, setVeiculos] = useState(n.veiculos || []);
   const [valor, setValor] = useState(n.valor_mensal ?? '');
   const [anotacao, setAnotacao] = useState('');
+  const [bruta, setBruta] = useState(null);
   const salvar = async () => {
-    const ok = await gravar(opsGanhou(n, { veiculos, valor_mensal: valor === '' ? null : Number(valor), anotacao }), 'Venda', true);
+    const ok = await gravar(opsGanhou(n, { veiculos, valor_mensal: valor === '' ? null : Number(valor), anotacao, bruta }), 'Venda', true);
     if (ok) onFechar();
   };
   return (
@@ -152,7 +156,7 @@ export function FormGanhou({ n, onFechar, gravar }) {
       <label className="rot" htmlFor="nv-valor">Mensalidade total (R$)</label>
       <CampoNumero id="nv-valor" decimal min={0} vazio="nulo" valor={valor === '' ? null : valor} onChange={(n) => setValor(n ?? '')} />
       <label className="rot" htmlFor="nv-anot3">Anotação</label>
-      <CampoObservacao id="nv-anot3" valor={anotacao} onChange={setAnotacao} />
+      <Anotacao id="nv-anot3" valor={anotacao} onChange={setAnotacao} bruta={bruta} onBruta={setBruta} />
       <p className="meta">{totalVeiculos({ veiculos })} veículo(s)</p>
       <div className="salvar-fixo"><button type="button" className="btn" onClick={salvar}>Confirmar venda</button></div>
     </div>
@@ -166,6 +170,7 @@ export function FormPerdeu({ n, onFechar, gravar }) {
   const [motivo, setMotivo] = useState(null);
   const [outro, setOutro] = useState('');
   const [anotacao, setAnotacao] = useState('');
+  const [bruta, setBruta] = useState(null);
   const [retomar, setRetomar] = useState(null); // mês "AAAA-MM-01" ou null
   const empresa = empresasPorId.get(n.empresa_id);
   const venc = empresa?.situacao?.vencimento ? mesDe(empresa.situacao.vencimento) : null;
@@ -187,7 +192,7 @@ export function FormPerdeu({ n, onFechar, gravar }) {
         if (data?.resumo) resumo = data.resumo;
       } catch { /* fica o simples */ }
     }
-    const ok = await gravar(opsPerdeu(n, { motivo: motivoFinal, anotacao, retomada: retomar ? { mes: retomar } : null, resumo, dias }), 'Negociação perdida', true);
+    const ok = await gravar(opsPerdeu(n, { motivo: motivoFinal, anotacao, bruta, retomada: retomar ? { mes: retomar } : null, resumo, dias }), 'Negociação perdida', true);
     if (ok) onFechar();
   };
   return (
@@ -197,7 +202,7 @@ export function FormPerdeu({ n, onFechar, gravar }) {
       <Escolha chips rotulo="Motivo da perda" valor={motivo} onChange={setMotivo} opcoes={MOTIVOS_PERDA.map((m) => ({ valor: m, rotulo: m }))} />
       {motivo === 'Outro' && <input type="text" placeholder="Qual?" value={outro} onChange={(e) => setOutro(e.target.value)} style={{ marginTop: 8 }} aria-label="Outro motivo" />}
       <label className="rot" htmlFor="nv-anot4">Anotação</label>
-      <CampoObservacao id="nv-anot4" valor={anotacao} onChange={setAnotacao} />
+      <Anotacao id="nv-anot4" valor={anotacao} onChange={setAnotacao} bruta={bruta} onBruta={setBruta} />
       <label className="rot">Agendar nova negociação?</label>
       <div className="chips">
         {opcoesRetomada.map((o) => <button key={o.rotulo} type="button" className="opcao" aria-pressed={retomar === o.mes} onClick={() => setRetomar(o.mes)}>{o.rotulo}</button>)}
