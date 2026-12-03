@@ -9,7 +9,7 @@ import { mesDe, somarMeses, rotuloMes, diasEntre, isoDoInstante } from '../../li
 import { opsLevarAdiante } from '../../lib/novo/operacoes.js';
 import { blocosDe } from '../../lib/novo/agenda.js';
 import { hojeISO } from '../../lib/datas.js';
-import { valorAdesao, adesaoPadrao } from '../../lib/novo/dashboard.js';
+import { somaPrevista, adesaoPadrao } from '../../lib/novo/dashboard.js';
 import { reais } from '../../lib/novo/painel.js';
 
 const FILTROS = [
@@ -26,8 +26,8 @@ const FILTROS = [
 
 export default function Quadro() {
   const { negs, interacoesDe, config, carregado, sb } = useNovo();
-  // Soma das adesões previstas (veículos × adesão) dos cards de uma coluna.
-  const somaAdesao = (cards) => cards.reduce((s, n) => s + valorAdesao(n, adesaoPadrao(config?.metas)), 0);
+  // Soma das adesões previstas (veículos × adesão) dos cards abertos e vendidos de uma coluna (perdidos não entram).
+  const somaAdesao = (cards) => somaPrevista(cards, adesaoPadrao(config?.metas));
   const { abrirCard, gravar } = useUI();
   const hoje = hojeISO();
   const [mes, setMes] = useState(mesDe(hoje));

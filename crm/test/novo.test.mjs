@@ -294,7 +294,7 @@ test('próximo dia útil; card sem próximo passo é pendência; remarcar não m
 });
 
 // ---- Painel (dez/2026) ----
-import { valorAdesao, adesaoPadrao, chegadas, feitoNoPeriodo, metasDoVelocimetro, funilMetas, conversoes, fontes, quadroGeral, chanceDeVenda, fatosParaAnalise, metaNoPeriodo, diasUteisEntre } from '../lib/novo/dashboard.js';
+import { valorAdesao, adesaoPadrao, chegadas, feitoNoPeriodo, metasDoVelocimetro, funilMetas, conversoes, fontes, quadroGeral, chanceDeVenda, fatosParaAnalise, metaNoPeriodo, diasUteisEntre, somaPrevista } from '../lib/novo/dashboard.js';
 import { taxasDe as taxasDeP } from '../lib/novo/metas.js';
 
 const N = (id, x) => ({ id, origem: 'pap', etapa: 'captacao', status: 'aberta', mes: '2026-12-01', criado_em: '2026-12-01T12:00:00Z', veiculos: [], ...x });
@@ -398,4 +398,12 @@ test('painel: quadro geral com adesões, despesas, projeções e perspectiva', (
   const fx = fatosParaAnalise({ funil: [], conv: conversoes(negs, [], '2026-12-01', '2026-12-31', {}), fts: [], d, ini: '2026-12-01', fim: '2026-12-31', hoje: '2026-12-15', semana: {} });
   assert.equal(fx.quadro_geral.receita, 1000);
   assert.ok(!JSON.stringify(fx).includes('titulo'));
+});
+
+test('painel: período "Hoje" tem esperado = meta do dia; soma prevista ignora perdidas', () => {
+  const f = funilMetas({ negs: [], interacoes: [], metas: METAS, ini: '2026-12-03', fim: '2026-12-03', hoje: '2026-12-03', dias: UTEIS });
+  const v = f.find((l) => l.etapa === 'venda');
+  assert.equal(v.meta, 1); assert.equal(v.esperado, 0.75); assert.equal(v.situacao, 'abaixo');
+  const cards = [N('a', { veiculos: [{ qtd: 1 }] }), N('p', { status: 'perdida', veiculos: [{ qtd: 1 }] }), N('g', { status: 'ganha', veiculos: [{ qtd: 2, adesao: 500 }] })];
+  assert.equal(somaPrevista(cards, 400), 400 + 1000);
 });

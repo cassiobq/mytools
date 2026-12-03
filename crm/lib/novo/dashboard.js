@@ -6,6 +6,7 @@
 // - Meta do período: o mês inteiro vale a meta do mês; um pedaço de mês vale meta diária × dias úteis do pedaço
 //   (sem passar da meta do mês). Períodos que cruzam meses somam os pedaços.
 // - Esperado: a meta dos dias úteis JÁ CONCLUÍDOS (até ontem). Ex.: 15 placas, 2 dias completos → 1,5.
+//   No período "Hoje", o esperado é a meta do dia (mês ÷ 20).
 // - Projeção: o ritmo atual (feito ÷ dias úteis até hoje) × dias úteis do período. Números exatos, sem arredondar.
 import { ETAPAS, ordemEtapa, rotuloOrigem, totalVeiculos } from './funil.js';
 import { PASSAGENS, taxasDe, metasPorEtapa, metasDoMes } from './metas.js';
@@ -20,6 +21,8 @@ const qtd = (v) => (Number(v.qtd) > 0 ? Number(v.qtd) : 1);
 const temValor = (a) => a !== null && a !== undefined && a !== '' && Number.isFinite(Number(a)) && Number(a) >= 0;
 export const adesaoDoVeiculo = (v, padrao = ADESAO_PADRAO) => (temValor(v?.adesao) ? Number(v.adesao) : padrao);
 // Valor de adesão de uma negociação: soma de (adesão do veículo × quantidade). Veículo sem valor usa o padrão.
+// Valor previsto de uma lista de cards: só abertas e vendidas (perdida não tem valor previsto).
+export const somaPrevista = (negs, padrao = ADESAO_PADRAO) => negs.filter((n) => n.status !== 'perdida').reduce((s, n) => s + valorAdesao(n, padrao), 0);
 export const valorAdesao = (n, padrao = ADESAO_PADRAO) => (n?.veiculos || []).reduce((s, v) => s + qtd(v) * adesaoDoVeiculo(v, padrao), 0);
 
 const menor = (a, b) => (a < b ? a : b);
@@ -111,11 +114,15 @@ export const situacao = (feito, esperado) => (esperado == null ? null : feito >=
 export function funilMetas({ negs, interacoes, metas, ini, fim, hoje, dias }) {
   const ch = chegadas(negs, interacoes);
   const dp = diasDoPeriodo(ini, fim, hoje, dias);
+  // Esperado conta os dias úteis já concluídos (até ontem). Exceção: o período "Hoje" (só o dia de hoje), em que o
+  // esperado é a meta do dia.
+  const soHoje = ini === hoje && fim === hoje;
+  const ateEsperado = soHoje ? hoje : menor(fim, somarDias(hoje, -1));
   return ETAPAS.map((e) => {
     const metaExata = metaNoPeriodo(metas, e.valor, ini, fim, dias);
     const meta = Math.ceil(metaExata - 1e-9);
     const feito = feitoNoPeriodo(negs, interacoes, e.valor, ini, fim, ch);
-    const esperado = meta ? metaNoPeriodo(metas, e.valor, ini, menor(fim, somarDias(hoje, -1)), dias) : null;
+    const esperado = meta ? metaNoPeriodo(metas, e.valor, ini, ateEsperado, dias) : null;
     const projecao = hoje > fim ? feito : dp.ateHoje ? (feito / dp.ateHoje) * dp.total : null;
     return { etapa: e.valor, rotulo: e.rotulo, unidade: e.valor === 'venda' ? 'placas' : 'negociações', meta, feito, esperado, projecao,
       situacao: meta && hoje >= ini ? situacao(feito, esperado) : null };
