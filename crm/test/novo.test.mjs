@@ -294,7 +294,7 @@ test('próximo dia útil; card sem próximo passo é pendência; remarcar não m
 });
 
 // ---- Painel (dez/2026) ----
-import { valorAdesao, adesaoPadrao, chegadas, feitoNoPeriodo, metasDoVelocimetro, funilMetas, conversoes, fontes, quadroGeral, chanceDeVenda, fatosParaAnalise, metaNoPeriodo, diasUteisEntre, somaPrevista } from '../lib/novo/dashboard.js';
+import { valorAdesao, adesaoPadrao, chegadas, feitoNoPeriodo, metasDoVelocimetro, funilMetas, conversoes, fontes, quadroGeral, chanceDeVenda, fatosDoDia, resumoDoPeriodo, metaNoPeriodo, diasUteisEntre, somaPrevista } from '../lib/novo/dashboard.js';
 import { taxasDe as taxasDeP } from '../lib/novo/metas.js';
 
 const N = (id, x) => ({ id, origem: 'pap', etapa: 'captacao', status: 'aberta', mes: '2026-12-01', criado_em: '2026-12-01T12:00:00Z', veiculos: [], ...x });
@@ -395,9 +395,9 @@ test('painel: quadro geral com adesões, despesas, projeções e perspectiva', (
   assert.ok(Math.abs(chanceDeVenda('vistoria', t) - 0.9) < 1e-9);
   // Venda fora do período não entra.
   assert.equal(quadroGeral({ negs, diario, metas: METAS, ini: '2026-12-03', fim: '2026-12-31', hoje: '2026-12-15', dias: UTEIS }).receita, 0);
-  const fx = fatosParaAnalise({ funil: [], conv: conversoes(negs, [], '2026-12-01', '2026-12-31', {}), fts: [], d, ini: '2026-12-01', fim: '2026-12-31', hoje: '2026-12-15', semana: {} });
-  assert.equal(fx.quadro_geral.receita, 1000);
-  assert.ok(!JSON.stringify(fx).includes('titulo'));
+  // Card agendado para um mês à frente (retomada) não está na mesa.
+  const comFuturo = [...negs, N('r', { origem: 'retomada', etapa: 'cotacao', mes: '2028-01-01', veiculos: [{ qtd: 1 }] })];
+  assert.equal(quadroGeral({ negs: comFuturo, diario, metas: METAS, ini: '2026-12-01', fim: '2026-12-31', hoje: '2026-12-15', dias: UTEIS }).perspectiva.negociacoes, 1);
 });
 
 test('painel: período "Hoje" tem esperado = meta do dia; soma prevista ignora perdidas', () => {
@@ -406,4 +406,34 @@ test('painel: período "Hoje" tem esperado = meta do dia; soma prevista ignora p
   assert.equal(v.meta, 1); assert.equal(v.esperado, 0.75); assert.equal(v.situacao, 'abaixo');
   const cards = [N('a', { veiculos: [{ qtd: 1 }] }), N('p', { status: 'perdida', veiculos: [{ qtd: 1 }] }), N('g', { status: 'ganha', veiculos: [{ qtd: 2, adesao: 500 }] })];
   assert.equal(somaPrevista(cards, 400), 400 + 1000);
+});
+
+test('painel: resumo do período (captados PF/PJ e canal, vendas, perdas, despesas) e fatos do dia sem nomes', () => {
+  const hoje = '2026-12-03';
+  const negs = [
+    N('a', { titulo: 'Empresa A', contexto: 'PJ', origem: 'pap', criado_em: '2026-12-03T13:00:00Z' }),
+    N('b', { titulo: 'Fulano', contexto: 'PF', origem: 'visita', criado_em: '2026-12-03T14:00:00Z', status: 'perdida', motivo_perda: 'Preço', encerrada_em: '2026-12-03T15:00:00Z' }),
+    N('c', { titulo: 'Empresa C', contexto: 'PJ', origem: 'pap', criado_em: '2026-12-01T14:00:00Z', status: 'ganha', etapa: 'venda', encerrada_em: '2026-12-03T16:00:00Z', veiculos: [{ qtd: 2, adesao: 500 }] }),
+    N('r', { titulo: 'Fulano', origem: 'retomada', etapa: 'cotacao', mes: '2027-03-01', criado_em: '2026-12-03T15:00:00Z' }),
+  ];
+  const ints = [I('a', '2026-12-03T13:00:00Z', 'captacao', 'criada'), I('b', '2026-12-03T15:00:00Z', 'captacao', 'perdida'), I('a', '2026-12-03T16:00:00Z', 'abordagem', 'adiada')];
+  const diario = [{ data: hoje, tipo: 'pedagio', valor: 30 }];
+  const funil = funilMetas({ negs, interacoes: ints, metas: METAS, ini: hoje, fim: hoje, hoje, dias: UTEIS });
+  const d = quadroGeral({ negs, diario, metas: METAS, ini: hoje, fim: hoje, hoje, dias: UTEIS });
+  const r = resumoDoPeriodo({ negs, interacoes: ints, diario, padrao: 400, ini: hoje, fim: hoje, funil, d });
+  assert.deepEqual(r.captados.map((x) => x.titulo), ['Fulano', 'Empresa A']); // mais recentes primeiro
+  assert.deepEqual(r.porContexto, [['PF', 1], ['PJ', 1]]);
+  assert.deepEqual(r.porOrigem.map(([k]) => k).sort(), ['PAP', 'Visita à empresa'].sort());
+  assert.equal(r.contatos, 2);
+  assert.deepEqual(r.vendas, { negociacoes: 1, placas: 2, adesao: 1000, nomes: ['Empresa C'] });
+  assert.deepEqual(r.perdidas, { total: 1, motivos: [['Preço', 1]] });
+  assert.equal(r.retomadas, 1);
+  assert.equal(r.despesas.total, 30);
+  const fx = fatosDoDia({ negs, interacoes: ints, diario, metas: METAS, padrao: 400, hoje, dias: UTEIS });
+  assert.equal(fx.hoje.vendas.placas, 2);
+  assert.equal(fx.hoje.etapas.find((e) => e.etapa === 'Venda concretizada' || e.unidade.startsWith('placas')).meta_do_dia, 0.75);
+  assert.ok(fx.hoje.etapas[0].unidade.includes('não placas'));
+  assert.ok(fx.panorama_do_mes.etapas.length > 0);
+  const json = JSON.stringify(fx);
+  assert.ok(!json.includes('Empresa') && !json.includes('Fulano') && !json.includes('titulo'));
 });

@@ -145,8 +145,10 @@ async function escolher(raiz, grupo, nome) {
   const pd = page.getByRole('dialog', { name: 'Negociação perdida' });
   await escolher(pd, 'Motivo da perda', 'Preço');
   await pd.getByRole('button', { name: '3 meses' }).click();
+  const aviso = new Promise((ok1) => page.once('dialog', (d) => { ok1(d.message()); d.dismiss(); }));
   await pd.getByRole('button', { name: 'Marcar como perdida' }).click();
   await esperarSalvo(page, 'Negociação perdida');
+  assert.match(await aviso, /Card novo criado em .+ Quer ver agora\?/, 'avisa onde nasceu o card novo');
   const [n3] = await rest(s, `negociacoes?id=eq.${n1.id}&select=*`);
   assert.equal(n3.status, 'perdida');
   assert.equal(n3.motivo_perda, 'Preço');
@@ -155,7 +157,7 @@ async function escolher(raiz, grupo, nome) {
   assert.equal(ret.etapa, 'cotacao');
   assert.equal(ret.origem, 'retomada');
   assert.match(ret.resumo_anterior || '', /preço|cotação/i);
-  ok(`perdida (Preço) e retomada criada em ${ret.mes}, etapa Cotação, com resumo`);
+  ok(`perdida (Preço) e retomada criada em ${ret.mes}, etapa Cotação, com resumo e aviso de onde ficou`);
   await page.keyboard.press('Escape');
 
   // 5) Atividades: negociação com retorno hoje conta no ícone.
@@ -223,7 +225,8 @@ async function escolher(raiz, grupo, nome) {
   await page.goto(`${CRM_URL}/new/painel/`);
   await page.getByRole('heading', { name: 'Funil', exact: true }).waitFor({ timeout: 20000 });
   await page.getByRole('heading', { name: 'Quadro geral' }).waitFor();
-  for (const t of ['velocimetro', 'funil-metas', 'conversoes', 'fontes', 'dre', 'analise-ia']) await page.getByTestId(t).waitFor();
+  for (const t of ['velocimetro', 'funil-metas', 'conversoes', 'fontes', 'dre', 'resumo-periodo', 'analise-ia']) await page.getByTestId(t).waitFor();
+  assert.match(await page.getByTestId('resumo-captacao').textContent(), /clientes? \(.*P[FJ].*\).*Por canal: /, 'resumo do período: captados, PF/PJ e canais');
   await page.getByTestId('velocimetro').getByRole('button', { name: 'Captação' }).click();
   assert.ok(Number(await page.getByTestId('velocimetro-feito').textContent()) >= 2, 'velocímetro na captação conta os cards do mês');
   await page.getByTestId('velocimetro').getByRole('button', { name: 'Venda' }).click();
@@ -285,14 +288,14 @@ async function escolher(raiz, grupo, nome) {
   const pg = await anon.newPage();
   await pg.goto(link.replace(/^https?:\/\/[^/]+/, CRM_URL));
   await pg.getByRole('heading', { name: /_Consultor Teste · / }).waitFor({ timeout: 20000 });
-  for (const t of ['velocimetro', 'funil-metas', 'conversoes', 'fontes', 'dre']) await pg.getByTestId(t).waitFor();
-  assert.equal(await pg.getByTestId('analise-ia').count(), 0, 'IA só no painel do consultor');
-  const contatos = Number(await pg.getByTestId('g-contatos').textContent());
-  assert.ok(contatos >= 4, `contatos de hoje no painel do gestor: ${contatos}`);
-  await pg.getByText(nome2).first().waitFor();
+  for (const t of ['velocimetro', 'funil-metas', 'conversoes', 'fontes', 'dre', 'resumo-periodo', 'analise-gestor']) await pg.getByTestId(t).waitFor();
+  assert.equal(await pg.getByTestId('analise-ia').count(), 0, 'gestor não gera análise, só lê');
+  const swot = await pg.getByTestId('analise-gestor').textContent();
+  assert.ok(/Forças|não gerou/.test(swot), `análise do dia no painel do gestor: ${swot.slice(0, 80)}`);
+  assert.ok((await pg.getByTestId('resumo-captacao').textContent()).includes(nome2), 'resumo do gestor cita o cliente captado');
   assert.equal(await pg.getByText('64 90000-0000').count(), 0, 'telefone não aparece para o gestor');
   await foto(pg, '07-gestor');
-  ok(`painel dos gestores: mesmo painel (sem IA) + linha do tempo (${contatos} contatos hoje), sem telefone`);
+  ok(`painel dos gestores: mesmo painel + resumo do período + análise do dia (${/Forças/.test(swot) ? 'SWOT gerada' : 'ainda sem análise'}), sem telefone`);
   await pg.goto(`${CRM_URL}/new/gestor/?t=token-invalido-000000000000000`);
   await pg.getByText(/Link inválido/).waitFor({ timeout: 20000 });
   ok('token inválido não mostra nada');

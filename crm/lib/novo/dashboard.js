@@ -197,7 +197,8 @@ export function quadroGeral({ negs, diario, metas, padrao = ADESAO_PADRAO, ini, 
   const metaPlacas = metaNoPeriodo(metas, 'venda', ini, fim, dias);
   const projPlacas = hoje > fim ? placas : dp.ateHoje ? (placas / dp.ateHoje) * dp.total : null;
   const taxas = taxasDe(metasDoMes(metas, mesDe(fim)));
-  const abertas = negs.filter((n) => n.status === 'aberta' && ordemEtapa(n.etapa) >= ordemEtapa('diagnostico'));
+  // Cards agendados para meses à frente (ex.: retomadas) ainda não estão na mesa.
+  const abertas = negs.filter((n) => n.status === 'aberta' && ordemEtapa(n.etapa) >= ordemEtapa('diagnostico') && !(n.mes > mesDe(hoje)));
   return {
     placas, vendas: ganhas.length, receita, mensalidades, despesas: desp.total, porTipo: desp.porTipo, resultado: receita - desp.total,
     mediaPlaca, despesasProj, fracao,
@@ -212,19 +213,70 @@ export function quadroGeral({ negs, diario, metas, padrao = ADESAO_PADRAO, ini, 
   };
 }
 
-// Números enxutos (sem nomes, sem telefones) para a análise da IA.
-export function fatosParaAnalise({ funil, conv, fts, d, ini, fim, hoje, semana }) {
-  const pct = (x) => (x == null ? null : Math.round(x * 100));
-  const r1 = (x) => (x == null ? null : Math.round(x * 10) / 10);
+// Resumo do período, em texto, para você e os gestores: quem entrou (PF/PJ, canal), avanços, vendas, perdas,
+// o que está na mesa e as despesas. `funil` e `d` são os mesmos números do painel (funilMetas e quadroGeral).
+const NAO_CONTATO = ['adiada', 'apoio'];
+const contar = (xs, chave) => {
+  const m = new Map();
+  for (const x of xs) { const k = chave(x); m.set(k, (m.get(k) || 0) + 1); }
+  return [...m.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
+};
+export function resumoDoPeriodo({ negs, interacoes, diario = [], padrao = ADESAO_PADRAO, ini, fim, funil, d }) {
+  const dentro = (ts) => { if (!ts) return false; const x = isoDoInstante(ts); return x >= ini && x <= fim; };
+  const captados = negs.filter((n) => n.origem !== 'retomada' && dentro(n.criado_em))
+    .sort((a, b) => String(b.criado_em).localeCompare(String(a.criado_em))); // mais recentes primeiro
+  const ganhas = negs.filter((n) => n.status === 'ganha' && dentro(n.encerrada_em));
+  const perdidas = negs.filter((n) => n.status === 'perdida' && dentro(n.encerrada_em));
+  const etapasMeio = ['abordagem', 'diagnostico', 'cotacao', 'vistoria'];
+  const desp = despesasDoPeriodo(diario, ini, fim);
   return {
-    periodo: { de: ini, ate: fim }, hoje, fracao_dos_dias_uteis_passada: pct(d.fracao),
-    funil: funil.map((l) => ({ etapa: l.rotulo, unidade: l.unidade, meta: l.meta, feito: l.feito, esperado_ate_ontem: r1(l.esperado), projecao: r1(l.projecao) })),
-    semana_atual: semana,
-    conversoes: conv.linhas.map((l) => ({ passagem: l.rotulo, alvo_pct: pct(l.alvo), real_pct: pct(l.real), base: l.base })),
-    gargalo_conversao: conv.gargalo ? conv.gargalo.rotulo : null,
-    fontes: fts.map((f) => ({ canal: f.rotulo, entraram: f.entraram, cotacao: f.cotacao, vendas: f.vendas })),
-    quadro_geral: { placas: d.placas, receita: Math.round(d.receita), despesas: Math.round(d.despesas), resultado: Math.round(d.resultado),
-      projecao_no_ritmo: d.noRitmo && Math.round(d.noRitmo.resultado), se_bater_meta: d.seMeta && Math.round(d.seMeta.resultado),
-      em_aberto_desde_diagnostico: Math.round(d.perspectiva.valor) },
+    captados: captados.map((n) => ({ id: n.id, titulo: n.titulo, contexto: n.contexto || 'PF', origem: n.origem })),
+    porContexto: contar(captados, (n) => n.contexto || 'PF'),
+    porOrigem: contar(captados, (n) => rotuloOrigem(n.origem || 'outro')),
+    avancos: (funil || []).filter((l) => etapasMeio.includes(l.etapa)).map((l) => ({ etapa: l.etapa, rotulo: l.rotulo, feito: l.feito })),
+    contatos: interacoes.filter((i) => dentro(i.data) && !NAO_CONTATO.includes(i.resultado)).length,
+    vendas: { negociacoes: ganhas.length, placas: ganhas.reduce((s, n) => s + totalVeiculos(n), 0),
+      adesao: ganhas.reduce((s, n) => s + valorAdesao(n, padrao), 0), nomes: ganhas.map((n) => n.titulo) },
+    perdidas: { total: perdidas.length, motivos: contar(perdidas, (n) => n.motivo_perda || 'sem motivo') },
+    retomadas: negs.filter((n) => n.origem === 'retomada' && dentro(n.criado_em)).length,
+    mesa: d?.perspectiva || null,
+    despesas: { total: desp.total, porTipo: desp.porTipo },
+    apoio: negs.filter((n) => n.apoio && n.status === 'aberta').map((n) => ({ id: n.id, titulo: n.titulo, etapa: n.etapa, apoio: n.apoio })),
+  };
+}
+
+// Números (sem nomes, sem telefones) para a análise SWOT da IA: o foco é o DIA de hoje; o mês entra só como panorama.
+export function fatosDoDia({ negs, interacoes, diario = [], metas = {}, padrao = ADESAO_PADRAO, hoje, dias }) {
+  const r1 = (x) => (x == null ? null : Math.round(x * 100) / 100);
+  const pct = (x) => (x == null ? null : Math.round(x * 100));
+  const unidade = (e) => (e === 'venda' ? 'placas (veículos vendidos)' : 'negociações (cards), não placas');
+  const funilDia = funilMetas({ negs, interacoes, metas, ini: hoje, fim: hoje, hoje, dias });
+  const dDia = quadroGeral({ negs, diario, metas, padrao, ini: hoje, fim: hoje, hoje, dias });
+  const r = resumoDoPeriodo({ negs, interacoes, diario, padrao, ini: hoje, fim: hoje, funil: funilDia, d: dDia });
+  const mes = periodoDoMes(mesDe(hoje));
+  const funilMes = funilMetas({ negs, interacoes, metas, ini: mes.ini, fim: mes.fim, hoje, dias });
+  const dMes = quadroGeral({ negs, diario, metas, padrao, ini: mes.ini, fim: mes.fim, hoje, dias });
+  const conv = conversoes(negs, interacoes, mes.ini, mes.fim, metasDoMes(metas, mes.ini));
+  const obj = (pares) => Object.fromEntries(pares);
+  return {
+    hoje: {
+      data: hoje, dia_util: ehDiaUtil(hoje, dias),
+      etapas: funilDia.map((l) => ({ etapa: l.rotulo, unidade: unidade(l.etapa), meta_do_dia: r1(l.esperado), feito: l.feito })),
+      contatos_registrados: r.contatos,
+      captacoes_por_canal: obj(r.porOrigem),
+      captacoes_por_tipo_de_cliente: obj(r.porContexto),
+      vendas: { negociacoes: r.vendas.negociacoes, placas: r.vendas.placas, adesao_reais: Math.round(r.vendas.adesao) },
+      perdidas: { total: r.perdidas.total, motivos: obj(r.perdidas.motivos) },
+      retomadas_agendadas: r.retomadas,
+      despesas_reais: Math.round(r.despesas.total),
+      pedidos_de_apoio_abertos: r.apoio.length,
+    },
+    panorama_do_mes: {
+      de: mes.ini, ate: mes.fim, dias_uteis_passados_pct: pct(dMes.fracao),
+      etapas: funilMes.map((l) => ({ etapa: l.rotulo, unidade: unidade(l.etapa), meta: l.meta, feito: l.feito, esperado_ate_ontem: r1(l.esperado), projecao: r1(l.projecao) })),
+      gargalo_conversao: conv.gargalo ? `${conv.gargalo.rotulo}: real ${pct(conv.gargalo.real)}% × alvo ${pct(conv.gargalo.alvo)}%` : null,
+      resultado_reais: Math.round(dMes.resultado), resultado_projetado_no_ritmo_reais: dMes.noRitmo && Math.round(dMes.noRitmo.resultado),
+      em_negociacao_reais: Math.round(dMes.perspectiva.valor),
+    },
   };
 }

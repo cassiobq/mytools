@@ -1,14 +1,15 @@
 'use client';
 // Painel (o seu e o dos gestores), sobre um período [ini, fim] (o mês, por padrão, ou datas livres): velocímetro por
 // etapa (com semana = mês ÷ 4 e hoje = semana ÷ 5), funil (meta, feito, esperado, projeção), conversões alvo × real,
-// fontes de captação, quadro geral (adesões, despesas, projeções) e a análise da IA (só no seu).
+// fontes de captação, quadro geral (adesões, despesas, projeções), resumo do período em texto e a análise SWOT do dia
+// (IA): gerada no seu aparelho, guardada no banco e mostrada também aos gestores.
 // As contas ficam em lib/novo/dashboard.js.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { reais, despesa, DESPESAS, fimDoMes } from '../../../lib/novo/painel.js';
+import { reais, despesa, DESPESAS } from '../../../lib/novo/painel.js';
 import { metasPorEtapa, metasDoMes } from '../../../lib/novo/metas.js';
-import { ETAPAS, rotuloEtapa, tipo, rotuloOrigem } from '../../../lib/novo/funil.js';
+import { ETAPAS, rotuloEtapa } from '../../../lib/novo/funil.js';
 import { mesDe, isoDoInstante, somarMeses, rotuloMes } from '../../../lib/novo/tempo.js';
-import { chegadas, feitoNoPeriodo, metaDaEtapa, metasDoVelocimetro, funilMetas, conversoes, fontes, quadroGeral, adesaoPadrao, fatosParaAnalise, situacao, ehMesInteiro, periodoDoMes, diasUteisEntre } from '../../../lib/novo/dashboard.js';
+import { chegadas, feitoNoPeriodo, metaDaEtapa, metasDoVelocimetro, funilMetas, conversoes, fontes, quadroGeral, adesaoPadrao, fatosDoDia, resumoDoPeriodo, situacao, ehMesInteiro, periodoDoMes, diasUteisEntre } from '../../../lib/novo/dashboard.js';
 import { formatarData, inicioDaSemana, somarDias } from '../../../lib/datas.js';
 import { useNovo } from './Provider.js';
 
@@ -160,9 +161,27 @@ function Fontes({ fts }) {
   );
 }
 
-// Micro-relatório da IA: gerado uma vez por dia (guardado no aparelho), com botão para atualizar.
-function Analise({ fatos, chave, automatico, hoje }) {
-  const { sb, online, carregado, fila } = useNovo();
+// Análise SWOT do dia (IA). Gerada no seu aparelho quando há atividade nova hoje (no máximo 1×/hora; o botão gera na
+// hora), guardada no aparelho e no banco (tabela analises_ia), de onde o painel dos gestores lê a última.
+const UMA_HORA = 60 * 60 * 1000;
+// Títulos da SWOT em negrito (o texto vem simples da IA).
+const TITULOS_SWOT = /^(Forças|Fraquezas|Oportunidades|Ameaças):?$/;
+function TextoIA({ texto }) {
+  return (
+    <div className="nv-ia-texto">
+      {String(texto).split('\n').map((l, k) => {
+        const t = l.trim();
+        if (TITULOS_SWOT.test(t)) return <div key={k} className="nv-ia-tit">{t.replace(/:$/, '')}</div>;
+        if (/^Mês:/.test(t)) return <div key={k} className="nv-ia-mes"><strong>Mês:</strong>{t.slice(4)}</div>;
+        return <div key={k}>{l || '\u00a0'}</div>;
+      })}
+    </div>
+  );
+}
+const quando = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+function Analise({ fatos, assinatura, hoje }) {
+  const { sb, sessao, online, carregado, fila } = useNovo();
+  const chave = `analise-dia:${hoje}`;
   const [estado, setEstado] = useState(null);
   const ultimos = useRef(fatos);
   ultimos.current = fatos; // sempre os números mais recentes (não os do primeiro desenho, antes de carregar)
@@ -173,9 +192,13 @@ function Analise({ fatos, chave, automatico, hoje }) {
       const { data, error } = await sb.functions.invoke('analise', { body: { fatos: ultimos.current } });
       if (error) throw error;
       if (!data?.analise) throw new Error(data?.motivo || 'sem resposta');
-      const novo = { texto: data.analise, dia: hoje, em: new Date().toISOString() };
+      const novo = { texto: data.analise, dia: hoje, em: new Date().toISOString(), assinatura };
       try { localStorage.setItem(chave, JSON.stringify(novo)); } catch { /* sem armazenamento */ }
       setEstado(novo);
+      // Para os gestores (melhor esforço: se falhar, a próxima geração grava).
+      if (sessao?.user?.id) {
+        sb.from('analises_ia').upsert({ user_id: sessao.user.id, dia: hoje, texto: novo.texto, gerada_em: novo.em }).then(() => {}, () => {});
+      }
     } catch (e) {
       setEstado((x) => ({ ...x, gerando: false, erro: `Não consegui gerar agora (${e.message || e}).` }));
     }
@@ -184,23 +207,58 @@ function Analise({ fatos, chave, automatico, hoje }) {
     let guardado = null;
     try { guardado = JSON.parse(localStorage.getItem(chave) || 'null'); } catch { /* nada */ }
     setEstado(guardado);
-    // Espera um instante: "carregado" liga um pouco antes de os dados novos chegarem à tela.
-    if (automatico && (!guardado || guardado.dia !== hoje) && pronto && online) {
+    // Gera sozinho quando houve atividade hoje e ela mudou desde a última análise (no máximo 1×/hora).
+    const velha = !guardado || (guardado.assinatura !== assinatura && Date.now() - new Date(guardado.em).getTime() > UMA_HORA);
+    if (assinatura && velha && pronto && online) {
       const t = setTimeout(gerar, 1500);
       return () => clearTimeout(t);
     }
     return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chave, hoje, pronto]);
+  }, [chave, assinatura, pronto]);
   return (
     <section className="nv-viz nv-ia" data-testid="analise-ia">
-      {estado?.texto ? <div className="nv-ia-texto">{estado.texto}</div> : !estado?.gerando && <p className="meta">{automatico ? 'Sem análise ainda.' : 'Toque em Gerar para analisar este período.'}</p>}
+      {estado?.texto ? <TextoIA texto={estado.texto} /> : !estado?.gerando && <p className="meta">Sem análise de hoje ainda. Ela sai sozinha quando houver atividade registrada hoje, ou toque em Gerar.</p>}
       {estado?.gerando && <p className="meta">Analisando os números…</p>}
       {estado?.erro && <p className="erro-txt">{estado.erro}</p>}
       <div className="nv-ia-rodape">
-        <span className="meta">{estado?.em ? `Gerada ${new Date(estado.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · Gemini` : 'Gemini'}</span>
+        <span className="meta">{estado?.em ? `Gerada ${quando(estado.em)} · Gemini` : 'Gemini'}</span>
         <button type="button" className="nv-linkbtn" disabled={estado?.gerando || !online || !pronto} onClick={gerar}>{estado?.texto ? 'Atualizar' : 'Gerar'}</button>
       </div>
+    </section>
+  );
+}
+
+// A mesma análise, só leitura (painel dos gestores).
+function AnaliseGuardada({ a, hoje }) {
+  return (
+    <section className="nv-viz nv-ia" data-testid="analise-gestor">
+      {a?.texto ? <TextoIA texto={a.texto} /> : <p className="meta">O consultor ainda não gerou a análise.</p>}
+      {a?.gerada_em && <div className="nv-ia-rodape"><span className="meta">{a.dia !== hoje ? 'De outro dia · ' : ''}Gerada {quando(a.gerada_em)} · Gemini</span></div>}
+    </section>
+  );
+}
+
+// Resumo do período em texto: os números do painel, por extenso.
+const plural = (n, um, varios) => `${num(n)} ${n === 1 ? um : varios}`;
+const lista = (pares) => pares.map(([k, v]) => `${k} ${v}`).join(', ');
+function Resumo({ r, titulo }) {
+  const linha = (rot, conteudo, tid) => <p className="nv-resumo-p-l" data-testid={tid}><strong>{rot}:</strong> {conteudo}</p>;
+  const nomes = r.captados.map((c) => c.titulo).filter(Boolean);
+  return (
+    <section className="nv-viz nv-resumo-p" data-testid="resumo-periodo">
+      <p className="nv-resumo-p-tit">{titulo}</p>
+      {linha('Captação', r.captados.length
+        ? <>{plural(r.captados.length, 'cliente', 'clientes')} ({lista(r.porContexto)}){nomes.length ? `: ${nomes.slice(0, 20).join(', ')}${nomes.length > 20 ? ` e mais ${nomes.length - 20}` : ''}` : ''}. Por canal: {lista(r.porOrigem)}.</>
+        : 'nenhum cliente novo.', 'resumo-captacao')}
+      {linha('Avanços', `${r.avancos.map((a) => `${a.feito} ${a.rotulo.toLowerCase()}`).join(', ')} · ${plural(r.contatos, 'contato registrado', 'contatos registrados')}.`)}
+      {linha('Vendas', r.vendas.negociacoes
+        ? `${plural(r.vendas.negociacoes, 'negociação', 'negociações')}, ${plural(r.vendas.placas, 'placa', 'placas')}, ${reais(r.vendas.adesao)} de adesão (${r.vendas.nomes.join(', ')}).`
+        : 'nenhuma no período.', 'resumo-vendas')}
+      {linha('Perdidas', r.perdidas.total ? `${r.perdidas.total} (${lista(r.perdidas.motivos)})${r.retomadas ? ` · ${plural(r.retomadas, 'nova negociação agendada', 'novas negociações agendadas')} para retomar` : ''}.` : 'nenhuma.')}
+      {r.mesa && linha('Na mesa agora', `${plural(r.mesa.negociacoes, 'negociação', 'negociações')} do Diagnóstico em diante, ${plural(r.mesa.placas, 'veículo', 'veículos')}, ${reais(r.mesa.valor)} em adesões.`, 'resumo-mesa')}
+      {linha('Despesas', r.despesas.total ? `${reais(r.despesas.total)} (${r.despesas.porTipo.map(([t, v]) => `${despesa(t).rotulo} ${reais(v)}`).join(', ')}).` : reais(0))}
+      {r.apoio.length > 0 && linha('Pediu apoio', r.apoio.map((a) => `${a.titulo} (${rotuloEtapa(a.etapa)}): ${a.apoio}`).join(' · '))}
     </section>
   );
 }
@@ -265,15 +323,18 @@ export function SeletorPeriodo({ periodo, onChange, hoje, titulo = 'Painel' }) {
   );
 }
 
-export default function PainelVista({ negs, interacoes, diario = [], metas = {}, dias, ini, fim, hoje, timeline = false, analise = false }) {
+export default function PainelVista({ negs, interacoes, diario = [], metas = {}, dias, ini, fim, hoje, analise = false, analiseGuardada }) {
   const padrao = adesaoPadrao(metas);
   const funil = useMemo(() => funilMetas({ negs, interacoes, metas, ini, fim, hoje, dias }), [negs, interacoes, metas, ini, fim, hoje, dias]);
   const conv = useMemo(() => conversoes(negs, interacoes, ini, fim, metasDoMes(metas, mesDe(fim))), [negs, interacoes, ini, fim, metas]);
   const fts = useMemo(() => fontes(negs, ini, fim), [negs, ini, fim]);
   const d = quadroGeral({ negs, diario, metas, padrao, ini, fim, hoje, dias });
-  const mesCorrente = ehMesInteiro(ini, fim) && ini === mesDe(hoje);
-  const fatos = analise ? fatosParaAnalise({ funil, conv, fts, d, ini, fim, hoje,
-    semana: { placas: feitoNoPeriodo(negs, interacoes, 'venda', inicioDaSemana(hoje), hoje), captacoes: feitoNoPeriodo(negs, interacoes, 'captacao', inicioDaSemana(hoje), hoje) } }) : null;
+  const r = resumoDoPeriodo({ negs, interacoes, diario, padrao, ini, fim, funil, d });
+  // A análise da IA é sempre do dia de hoje (com um panorama do mês), qualquer que seja o período da tela.
+  const fatos = analise ? fatosDoDia({ negs, interacoes, diario, metas, padrao, hoje, dias }) : null;
+  const hojeInts = analise ? interacoes.filter((i) => isoDoInstante(i.data) === hoje).length : 0;
+  const hojeDiario = analise ? diario.filter((x) => x.data === hoje).length : 0;
+  const assinatura = hojeInts || hojeDiario ? `${hojeInts}:${hojeDiario}` : '';
   return (
     <div className="nv-painel">
       <h2>Velocímetro</h2>
@@ -286,65 +347,13 @@ export default function PainelVista({ negs, interacoes, diario = [], metas = {},
       <Fontes fts={fts} />
       <h2>Quadro geral</h2>
       <Quadro d={d} />
-      {analise && (<><h2>Análise da IA</h2><Analise fatos={fatos} chave={`analise:${ini}:${fim}`} automatico={mesCorrente} hoje={hoje} /></>)}
-
-      {timeline && <Linha negs={negs}
-        interacoes={interacoes.filter((i) => !i.privada && isoDoInstante(i.data) >= ini && isoDoInstante(i.data) <= fim)}
-        diario={diario.filter((x) => !x.privada && x.data >= ini && x.data <= fim)} />}
+      <h2>Resumo do período</h2>
+      <Resumo r={r} titulo={rotuloPeriodo({ ini, fim }, hoje)} />
+      {(analise || analiseGuardada !== undefined) && <h2>Análise do dia (SWOT · IA)</h2>}
+      {analise && <Analise fatos={fatos} assinatura={assinatura} hoje={hoje} />}
+      {!analise && analiseGuardada !== undefined && <AnaliseGuardada a={analiseGuardada} hoje={hoje} />}
     </div>
   );
 }
 
-// Diário de produtividade (painel dos gestores): o que foi feito, dia a dia, com anotações e despesas.
-export function Linha({ negs, interacoes, diario }) {
-  const porId = new Map(negs.map((n) => [n.id, n]));
-  const dias = new Map();
-  const add = (d, item) => { if (!dias.has(d)) dias.set(d, []); dias.get(d).push(item); };
-  for (const i of interacoes) add(isoDoInstante(i.data), { t: i.data, i, n: porId.get(i.negociacao_id) });
-  for (const d of diario) add(d.data, { t: `${d.data}T23:59`, d });
-  const chaves = [...dias.keys()].sort().reverse();
-  const apoio = negs.filter((n) => n.apoio && n.status === 'aberta');
-  return (
-    <>
-      {apoio.length > 0 && (
-        <>
-          <h2>🙋 Pediu apoio</h2>
-          {apoio.map((n) => <div key={n.id} className="nv-apoio-item"><strong>{n.titulo}</strong> · {rotuloEtapa(n.etapa)}<div>{n.apoio}</div></div>)}
-        </>
-      )}
-      <h2>Linha do tempo</h2>
-      {!chaves.length && <p className="meta">Nada registrado no período.</p>}
-      {chaves.map((d) => {
-        const itens = dias.get(d).sort((a, b) => String(a.t).localeCompare(String(b.t)));
-        const gastos = itens.filter((x) => x.d && x.d.tipo !== 'atividade').reduce((s, x) => s + Number(x.d.valor || 0), 0);
-        return (
-          <div key={d} className="nv-dia">
-            <div className="nv-dia-cab"><span className="nv-cap">{new Date(`${d}T12:00`).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })}</span>
-              <span className="meta"> · {itens.filter((x) => x.i).length} contato(s){gastos ? ` · ${reais(gastos)} em despesas` : ''}</span></div>
-            {itens.map((x, k) => x.i ? (
-              <div key={k} className="nv-evento">
-                <span className="meta">{new Date(x.i.data).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>{' '}
-                <strong>{x.n?.titulo || 'Negociação'}</strong>{x.n?.cidade ? ` (${x.n.cidade})` : ''}
-                {' · '}{x.i.tipo ? `${tipo(x.i.tipo).rotulo} → ` : ''}{rotuloEtapa(x.i.etapa || x.n?.etapa)}
-                {x.i.resultado === 'ganha' ? ' · ✓ venda' : x.i.resultado === 'perdida' ? ' · perdida' : ''}
-                {x.n && x.i.resultado !== 'perdida' && x.n.status === 'aberta' && x.n.proximo_data ? <span className="meta"> · próximo: {tipo(x.n.proximo_tipo).rotulo} {formatarData(x.n.proximo_data).slice(0, 5)}</span> : null}
-                {x.n?.origem && x.i.resultado === 'criada' ? <span className="meta"> · {rotuloOrigem(x.n.origem)}</span> : null}
-                {x.i.anotacao && <div className="nv-anot">{x.i.anotacao}</div>}
-              </div>
-            ) : (
-              <div key={k} className="nv-evento">{despesa(x.d.tipo).ico} {despesa(x.d.tipo).rotulo}{x.d.valor != null ? ` ${reais(x.d.valor)}` : ''}
-                {x.d.cidade || x.d.acao ? ` · ${x.d.cidade || x.d.acao}` : ''}{x.d.descricao ? <div className="nv-anot">{x.d.descricao}</div> : null}</div>
-            ))}
-          </div>
-        );
-      })}
-    </>
-  );
-}
-
-export const PERIODOS = (hoje) => [
-  { valor: 'hoje', rotulo: 'Hoje', inicio: hoje, fim: hoje },
-  { valor: 'semana', rotulo: 'Semana', inicio: inicioDaSemana(hoje), fim: somarDias(inicioDaSemana(hoje), 6) },
-  { valor: 'mes', rotulo: 'Período do painel', inicio: mesDe(hoje), fim: fimDoMes(mesDe(hoje)) },
-];
 export { DESPESAS };

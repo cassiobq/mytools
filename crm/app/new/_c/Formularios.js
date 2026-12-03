@@ -193,7 +193,9 @@ export function FormGanhou({ n, onFechar, gravar }) {
 }
 
 export function FormPerdeu({ n, onFechar, gravar }) {
-  const { config, sb, interacoesDe, pessoasPorId, empresasPorId } = useNovo();
+  const { config, sb, negs, interacoesDe, pessoasPorId, empresasPorId } = useNovo();
+  // Se esta negociação já tem uma retomada aberta (foi perdida, reaberta e perdida de novo), não cria outra.
+  const jaAgendada = negs.find((x) => x.retomada_de === n.id && x.status === 'aberta');
   const dias = blocosDe(config).dias;
   const hoje = hojeISO();
   const [motivo, setMotivo] = useState(null);
@@ -212,6 +214,8 @@ export function FormPerdeu({ n, onFechar, gravar }) {
   const motivoFinal = motivo === 'Outro' ? (outro.trim() || 'Outro') : motivo;
   const trava = useTrava();
   const salvar = trava(async () => {
+    if (retomar && retomar > somarMeses(mesDe(hoje), 12)
+      && !confirm(`${rotuloMes(retomar)} fica a mais de um ano daqui. Confirma esse mês?`)) return;
     const pessoas = (n.pessoa_ids || []).map((id) => pessoasPorId.get(id)).filter(Boolean);
     const ints = [...(interacoesDe.get(n.id) || []), ...(anotacao.trim() ? [{ data: new Date().toISOString(), anotacao: anotacao.trim() }] : [])];
     let resumo = retomar ? resumoSimples(n, { interacoes: ints, pessoas, empresa, motivo: motivoFinal }) : null;
@@ -223,7 +227,9 @@ export function FormPerdeu({ n, onFechar, gravar }) {
       } catch { /* fica o simples */ }
     }
     const ok = await gravar(opsPerdeu(n, { motivo: motivoFinal, anotacao, bruta, retomada: retomar ? { mes: retomar } : null, resumo, dias }), 'Negociação perdida', true);
-    if (ok) onFechar();
+    if (!ok) return;
+    onFechar();
+    if (retomar && confirm(`Card novo criado em ${rotuloMes(retomar)}. Quer ver agora?`)) window.location.assign(`/new/?mes=${retomar}`);
   });
   return (
     <div className="nv-form">
@@ -232,6 +238,9 @@ export function FormPerdeu({ n, onFechar, gravar }) {
       <Escolha chips rotulo="Motivo da perda" valor={motivo} onChange={setMotivo} opcoes={MOTIVOS_PERDA.map((m) => ({ valor: m, rotulo: m }))} />
       {motivo === 'Outro' && <input type="text" placeholder="Qual?" value={outro} onChange={(e) => setOutro(e.target.value)} style={{ marginTop: 8 }} aria-label="Outro motivo" />}
       <Anotacao id="nv-anot4" valor={anotacao} onChange={setAnotacao} bruta={bruta} onBruta={setBruta} />
+      {jaAgendada ? (
+        <p className="dica" data-testid="ja-agendada">Já existe uma nova negociação agendada para {rotuloMes(jaAgendada.mes)}. Não será criada outra.</p>
+      ) : (<>
       <label className="rot">Agendar nova negociação?</label>
       <div className="chips">
         {opcoesRetomada.map((o) => <button key={o.rotulo} type="button" className="opcao" aria-pressed={retomar === o.mes} onClick={() => setRetomar(o.mes)}>{o.rotulo}</button>)}
@@ -241,6 +250,7 @@ export function FormPerdeu({ n, onFechar, gravar }) {
           onChange={(e) => setRetomar(e.target.value ? `${e.target.value}-01` : null)} />
       </label>
       {retomar && <p className="dica ok">Um card novo nasce em {rotuloMes(retomar)}, na etapa {ETAPAS.find((e) => e.valor === n.etapa)?.rotulo}, com o resumo desta negociação.</p>}
+      </>)}
       <div className="salvar-fixo"><button type="button" className="btn perigo" disabled={!motivo} onClick={salvar}>Marcar como perdida</button></div>
     </div>
   );

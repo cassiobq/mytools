@@ -1,6 +1,5 @@
-// Edge Function "analise": micro-relatório do painel (Gemini). Recebe só números do mês (sem nomes, sem telefones),
-// calculados no app, e devolve um diagnóstico curto: se o volume de atividade basta para a meta e onde está o gargalo
-// (conversão ou atividade). Sem a chave GEMINI_API_KEY devolve analise: null. Exige login (verify_jwt).
+// Edge Function "analise": SWOT da produtividade do dia (Gemini), lida pelos gestores. Recebe só números (sem nomes,
+// sem telefones) do dia e um panorama do mês, calculados no app. Sem a chave GEMINI_API_KEY devolve analise: null. Exige login (verify_jwt).
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -9,16 +8,28 @@ const CORS = {
 const json = (corpo: unknown, status = 200) =>
   new Response(JSON.stringify(corpo), { status, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' } });
 
-const SISTEMA = `Você analisa, em português do Brasil, os números de um período (normalmente o mês) de um consultor de proteção veicular (associação, não seguradora)
-que vende porta a porta para empresas e pessoas. Receba os números (JSON) e escreva um micro-relatório de 4 a 6 frases curtas, em texto corrido
-ou em tópicos com "• ", respondendo:
-1) O volume de atividade (captações, abordagens, diagnósticos, cotações) está suficiente para a meta de placas? Compare feito com esperado até hoje e a projeção.
-2) Onde está o gargalo: falta de atividade (entrada no funil) ou conversão (uma passagem abaixo do alvo)? Cite a etapa e os números.
-3) O que o quadro geral indica (adesões menos despesas: resultado até agora e projeção no ritmo atual), em uma frase.
-4) Se algum canal de captação se destaca (muito ou pouco), em uma frase.
-Regras: use só os números fornecidos, não invente; arredonde; seja direto. Não ensine técnica de venda, não sugira roteiros ou argumentos.
-Pode dizer o que os números pedem (ex.: "faltam cerca de 12 captações para o ritmo"), sem dizer como vender.
-Se houver poucos dados (início do mês ou funil quase vazio), diga isso em uma frase e não tire conclusões fortes.`;
+const SISTEMA = `Você escreve, em português do Brasil, uma análise SWOT curta da PRODUTIVIDADE DO DIA de um consultor de proteção veicular
+(associação de socorro mútuo, não seguradora) que vende porta a porta para empresas e pessoas. Quem lê são os gestores dele.
+Receba os números (JSON): "hoje" (o foco) e "panorama_do_mes" (só contexto). Responda exatamente neste formato, em texto simples:
+
+Forças
+• (1 ou 2 itens)
+Fraquezas
+• (1 ou 2 itens)
+Oportunidades
+• (1 ou 2 itens)
+Ameaças
+• (1 ou 2 itens)
+Mês: (uma única frase com o panorama do mês: feito × esperado na venda e o gargalo, se houver)
+
+Regras:
+- Foque no dia: volume de atividade (contatos, captações, abordagens, diagnósticos, cotações) contra a meta do dia, canais de captação,
+  PF × PJ, vendas, perdas e seus motivos, despesas, pedidos de apoio.
+- Respeite a unidade de cada número: em todas as etapas a meta é de negociações (cards); só "Venda concretizada" é em placas.
+- Use só os números fornecidos, não invente; arredonde; frases curtas. Sem markdown (nada de ** ou #).
+- Não ensine técnica de venda, não sugira roteiros ou argumentos. Oportunidades e ameaças vêm do que os números mostram
+  (ex.: "Visita à empresa: 1 entrada e 1 cotação"; "2 perdas por preço").
+- Dia não útil ou sem atividade: diga isso em Fraquezas e não tire conclusões fortes.`;
 
 // Modelos do Gemini, em ordem de preferência (os "lite" são rápidos e bastam para reescrever texto). Se um estiver
 // sobrecarregado (503), sem cota (429), fora do ar (404) ou demorar, tenta o próximo. GEMINI_MODELO, se definido, vem
@@ -65,7 +76,7 @@ Deno.serve(async (req) => {
   try {
     const g = await gerar(chave, {
       systemInstruction: { parts: [{ text: SISTEMA }] },
-      contents: [{ role: 'user', parts: [{ text: `Números do período (JSON):\n${texto}` }] }],
+      contents: [{ role: 'user', parts: [{ text: `Números do dia e panorama do mês (JSON):\n${texto}` }] }],
       generationConfig: { temperature: 0.2, maxOutputTokens: 4096 },
     });
     return json({ analise: g.texto, modelo: g.modelo, motivo: g.motivo });
