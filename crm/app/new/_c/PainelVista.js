@@ -8,7 +8,7 @@ import { reais, despesa, DESPESAS, fimDoMes } from '../../../lib/novo/painel.js'
 import { metasPorEtapa, metasDoMes } from '../../../lib/novo/metas.js';
 import { ETAPAS, rotuloEtapa, tipo, rotuloOrigem } from '../../../lib/novo/funil.js';
 import { mesDe, isoDoInstante, somarMeses, rotuloMes } from '../../../lib/novo/tempo.js';
-import { chegadas, feitoNoPeriodo, metaDaEtapa, metasDoVelocimetro, funilMetas, conversoes, fontes, quadroGeral, adesaoPadrao, fatosParaAnalise, situacao, ehMesInteiro, periodoDoMes } from '../../../lib/novo/dashboard.js';
+import { chegadas, feitoNoPeriodo, metaDaEtapa, metasDoVelocimetro, funilMetas, conversoes, fontes, quadroGeral, adesaoPadrao, fatosParaAnalise, situacao, ehMesInteiro, periodoDoMes, diasUteisEntre } from '../../../lib/novo/dashboard.js';
 import { formatarData, inicioDaSemana, somarDias } from '../../../lib/datas.js';
 import { useNovo } from './Provider.js';
 
@@ -25,7 +25,27 @@ const SITUACAO = {
 const ponto = (p, r = 80) => [100 - r * Math.cos(Math.PI * p), 100 - r * Math.sin(Math.PI * p)];
 const arco = (p) => { const [x0, y0] = ponto(0); const [x1, y1] = ponto(Math.max(0.0001, Math.min(1, p))); return `M ${x0} ${y0} A 80 80 0 0 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`; };
 
-function Velocimetro({ negs, interacoes, metas, funil, ini, fim, hoje }) {
+// Um velocímetro: arco do feito sobre a meta e o tracinho do esperado. `mini` = versão menor (semana e hoje).
+function Arco({ feito, meta, esperado, rotulo, mini = false, numId }) {
+  const p = meta ? feito / meta : 0;
+  const pe = meta && esperado != null ? Math.min(1, esperado / meta) : null;
+  const [tx0, ty0] = ponto(pe ?? 0, 66); const [tx1, ty1] = ponto(pe ?? 0, 94);
+  return (
+    <div className={`nv-gauge${mini ? ' mini' : ''}`}>
+      <svg viewBox="0 0 200 112" role="img" aria-label={`${rotulo}: ${feito} de ${num(meta)}`}>
+        <path d={arco(1)} className="nv-gauge-trilho" />
+        {p > 0 && <path d={arco(p)} className="nv-gauge-valor"><title>{`Feito: ${feito} de ${num(meta)}`}</title></path>}
+        {pe != null && <line x1={tx0} y1={ty0} x2={tx1} y2={ty1} className="nv-gauge-esperado"><title>{`Esperado: ${num(esperado)}`}</title></line>}
+      </svg>
+      <div className="nv-gauge-centro">
+        <div className="nv-gauge-num" data-testid={numId}>{feito}</div>
+        <div className="meta">{rotulo}</div>
+      </div>
+    </div>
+  );
+}
+
+function Velocimetro({ negs, interacoes, metas, funil, ini, fim, hoje, dias }) {
   const [etapa, setEtapa] = useState('venda');
   const ch = useMemo(() => chegadas(negs, interacoes), [negs, interacoes]);
   const linha = funil.find((l) => l.etapa === etapa);
@@ -35,13 +55,12 @@ function Velocimetro({ negs, interacoes, metas, funil, ini, fim, hoje }) {
   const semIni = inicioDaSemana(hoje);
   const feitoSem = feitoNoPeriodo(negs, interacoes, etapa, semIni < ini ? ini : semIni, hoje, ch);
   const feitoDia = feitoNoPeriodo(negs, interacoes, etapa, hoje, hoje, ch);
-  const p = meta ? linha.feito / meta : 0;
-  const pe = meta && linha.esperado != null ? Math.min(1, linha.esperado / meta) : null;
-  const [tx0, ty0] = ponto(pe ?? 0, 66); const [tx1, ty1] = ponto(pe ?? 0, 94);
   const unidade = etapa === 'venda' ? 'placas' : 'negociações';
-  const tiles = [
-    { rot: 'Semana', feito: feitoSem, meta: m.semana, sub: 'meta = mês ÷ 4' },
-    { rot: 'Hoje', feito: feitoDia, meta: m.dia, sub: 'meta = semana ÷ 5' },
+  // Esperado da semana: meta diária × dias úteis já concluídos na semana; de hoje: a meta do dia.
+  const concluidosSemana = diasUteisEntre(semIni, somarDias(hoje, -1), dias);
+  const mini = [
+    { rot: 'Semana', feito: feitoSem, meta: m.semana, esperado: Math.min(m.semana, m.dia * concluidosSemana), sub: 'meta = mês ÷ 4' },
+    { rot: 'Hoje', feito: feitoDia, meta: m.dia, esperado: m.dia, sub: 'meta = semana ÷ 5' },
   ];
   return (
     <section className="nv-viz" data-testid="velocimetro">
@@ -51,27 +70,18 @@ function Velocimetro({ negs, interacoes, metas, funil, ini, fim, hoje }) {
             {e.valor === 'venda' ? 'Venda' : e.rotulo}</button>
         ))}
       </div>
-      <div className="nv-gauge">
-        <svg viewBox="0 0 200 112" role="img" aria-label={`${rotuloEtapa(etapa)}: ${linha.feito} de ${meta || 'sem meta'} ${unidade} no período`}>
-          <path d={arco(1)} className="nv-gauge-trilho" />
-          {p > 0 && <path d={arco(p)} className="nv-gauge-valor"><title>{`Feito: ${linha.feito} de ${meta}`}</title></path>}
-          {pe != null && <line x1={tx0} y1={ty0} x2={tx1} y2={ty1} className="nv-gauge-esperado"><title>{`Esperado: ${num(linha.esperado)}`}</title></line>}
-        </svg>
-        <div className="nv-gauge-centro">
-          <div className="nv-gauge-num" data-testid="velocimetro-feito">{linha.feito}</div>
-          <div className="meta">{meta ? `de ${meta} ${unidade} no período` : `${unidade} no período · sem meta`}</div>
-        </div>
-      </div>
+      <Arco feito={linha.feito} meta={meta} esperado={linha.esperado} numId="velocimetro-feito"
+        rotulo={meta ? `de ${meta} ${unidade} no período` : `${unidade} no período · sem meta`} />
       {linha.situacao && <p className={`nv-sit ${linha.situacao}`}><span aria-hidden="true">{SITUACAO[linha.situacao].ico}</span> {SITUACAO[linha.situacao].txt} · esperado {num(linha.esperado)} · projeção {num(linha.projecao)}</p>}
       {comHoje && m.mes > 0 && (
-        <div className="nv-tiles">
-          {tiles.map((t) => {
-            const s = situacao(t.feito, t.meta);
+        <div className="nv-gauges-mini">
+          {mini.map((t) => {
+            const sit = situacao(t.feito, t.esperado);
             return (
-              <div key={t.rot} className="nv-tile" data-testid={`tile-${t.rot.toLowerCase()}`}>
-                <div className="meta">{t.rot}</div>
-                <div className="nv-tile-num">{t.feito} <span className="meta">de {num(t.meta)}</span></div>
-                <div className="nv-bar"><div className={s === 'ok' ? 'ok' : ''} style={{ width: `${Math.min(100, (t.feito / t.meta) * 100)}%` }} /></div>
+              <div key={t.rot} className="nv-gauge-bloco" data-testid={`tile-${t.rot.toLowerCase()}`}>
+                <div className="nv-gauge-titulo">{t.rot}</div>
+                <Arco mini feito={t.feito} meta={t.meta} esperado={t.esperado} rotulo={`de ${num(t.meta)}`} />
+                <div className={`nv-sit mini ${sit}`}><span aria-hidden="true">{SITUACAO[sit].ico}</span> esperado {num(Math.round(t.esperado * 100) / 100)}</div>
                 <div className="meta nv-tile-sub">{t.sub}</div>
               </div>
             );
@@ -267,7 +277,7 @@ export default function PainelVista({ negs, interacoes, diario = [], metas = {},
   return (
     <div className="nv-painel">
       <h2>Velocímetro</h2>
-      <Velocimetro negs={negs} interacoes={interacoes} metas={metas} funil={funil} ini={ini} fim={fim} hoje={hoje} />
+      <Velocimetro negs={negs} interacoes={interacoes} metas={metas} funil={funil} ini={ini} fim={fim} hoje={hoje} dias={dias} />
       <h2>Funil</h2>
       <TabelaFunil funil={funil} />
       <h2>Conversões: alvo × real</h2>

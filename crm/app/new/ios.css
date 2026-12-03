@@ -220,3 +220,11 @@ body:has(.ios) { background: var(--bg, #f2f2f7); padding-bottom: 0; }
 .ios .nv-periodo-form input[type=date] { width: 100%; background: var(--bg); margin-top: 4px; }
 .ios .nv-periodo-chips { margin: -4px 0 12px; }
 .ios .nv-periodo-chips .opcao { min-height: 38px; padding: 0 16px; font-weight: 600; }
+.ios .nv-gauges-mini { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+.ios .nv-gauge-bloco { background: var(--bg); border-radius: 12px; padding: 10px 8px 8px; text-align: center; }
+.ios .nv-gauge-titulo { font-size: .85rem; font-weight: 600; color: var(--suave); margin-bottom: 2px; }
+.ios .nv-gauge.mini { max-width: 160px; }
+.ios .nv-gauge.mini .nv-gauge-trilho, .ios .nv-gauge.mini .nv-gauge-valor { stroke-width: 16; }
+.ios .nv-gauge.mini .nv-gauge-num { font-size: 1.7rem; }
+.ios .nv-gauge.mini .meta { font-size: .78rem; }
+.ios .nv-sit.mini { font-size: .78rem; margin-top: 6px; }
