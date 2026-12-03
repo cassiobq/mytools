@@ -9,12 +9,12 @@ const CORS = {
 const json = (corpo: unknown, status = 200) =>
   new Response(JSON.stringify(corpo), { status, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' } });
 
-const SISTEMA = `Você analisa, em português do Brasil, os números do mês de um consultor de proteção veicular (associação, não seguradora)
+const SISTEMA = `Você analisa, em português do Brasil, os números de um período (normalmente o mês) de um consultor de proteção veicular (associação, não seguradora)
 que vende porta a porta para empresas e pessoas. Receba os números (JSON) e escreva um micro-relatório de 4 a 6 frases curtas, em texto corrido
 ou em tópicos com "• ", respondendo:
 1) O volume de atividade (captações, abordagens, diagnósticos, cotações) está suficiente para a meta de placas? Compare feito com esperado até hoje e a projeção.
 2) Onde está o gargalo: falta de atividade (entrada no funil) ou conversão (uma passagem abaixo do alvo)? Cite a etapa e os números.
-3) O que a DRE indica (resultado até agora e projeção no ritmo atual), em uma frase.
+3) O que o quadro geral indica (adesões menos despesas: resultado até agora e projeção no ritmo atual), em uma frase.
 4) Se algum canal de captação se destaca (muito ou pouco), em uma frase.
 Regras: use só os números fornecidos, não invente; arredonde; seja direto. Não ensine técnica de venda, não sugira roteiros ou argumentos.
 Pode dizer o que os números pedem (ex.: "faltam cerca de 12 captações para o ritmo"), sem dizer como vender.
@@ -65,7 +65,7 @@ Deno.serve(async (req) => {
   try {
     const g = await gerar(chave, {
       systemInstruction: { parts: [{ text: SISTEMA }] },
-      contents: [{ role: 'user', parts: [{ text: `Números do mês (JSON):\n${texto}` }] }],
+      contents: [{ role: 'user', parts: [{ text: `Números do período (JSON):\n${texto}` }] }],
       generationConfig: { temperature: 0.2, maxOutputTokens: 4096 },
     });
     return json({ analise: g.texto, modelo: g.modelo, motivo: g.motivo });

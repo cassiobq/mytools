@@ -210,14 +210,24 @@ async function escolher(raiz, grupo, nome) {
 
   // 8) Painel.
   await page.goto(`${CRM_URL}/new/painel/`);
-  await page.getByRole('heading', { name: 'Funil do mês' }).waitFor({ timeout: 20000 });
+  await page.getByRole('heading', { name: 'Funil', exact: true }).waitFor({ timeout: 20000 });
+  await page.getByRole('heading', { name: 'Quadro geral' }).waitFor();
   for (const t of ['velocimetro', 'funil-metas', 'conversoes', 'fontes', 'dre', 'analise-ia']) await page.getByTestId(t).waitFor();
   await page.getByTestId('velocimetro').getByRole('button', { name: 'Captação' }).click();
   assert.ok(Number(await page.getByTestId('velocimetro-feito').textContent()) >= 2, 'velocímetro na captação conta os cards do mês');
   await page.getByTestId('velocimetro').getByRole('button', { name: 'Venda' }).click();
   const ia = await page.locator('.nv-ia-texto, [data-testid=analise-ia] .erro-txt').first().waitFor({ timeout: 60000 }).then(() => page.getByTestId('analise-ia').textContent());
   await foto(page, '06-painel');
-  ok(`painel: velocímetro (filtro por etapa), funil, conversões, fontes, DRE e IA ("${ia.slice(0, 80)}…")`);
+  // Período livre por datas.
+  await page.getByTestId('abrir-periodo').click();
+  const hojeBr = iso(new Date());
+  await page.getByTestId('periodo-de').fill(`${hojeBr.slice(0, 8)}01`);
+  await page.getByTestId('periodo-ate').fill(hojeBr);
+  await page.getByRole('button', { name: 'Ver este período' }).click();
+  await page.getByTestId('titulo-periodo').filter({ hasText: /\d a \d/ }).waitFor();
+  await page.getByRole('button', { name: 'Voltar ao mês atual' }).click();
+  await page.getByTestId('titulo-periodo').filter({ hasText: /Dezembro|Janeiro|Fevereiro|Março|Abril|Maio|Junho|Julho|Agosto|Setembro|Outubro|Novembro/ }).waitFor();
+  ok(`painel: velocímetro (filtro por etapa), funil, conversões, fontes, quadro geral, período por datas e IA ("${ia.slice(0, 80)}…")`);
 
   // 9) Link dos gestores: cria e abre sem login.
   await page.goto(`${CRM_URL}/new/config/`);

@@ -294,17 +294,35 @@ test('próximo dia útil; card sem próximo passo é pendência; remarcar não m
 });
 
 // ---- Painel (dez/2026) ----
-import { valorAdesao, adesaoPadrao, chegadas, feitoNoPeriodo, metasDoVelocimetro, funilMetas, conversoes, fontes, dre, chanceDeVenda, fatosParaAnalise } from '../lib/novo/dashboard.js';
+import { valorAdesao, adesaoPadrao, chegadas, feitoNoPeriodo, metasDoVelocimetro, funilMetas, conversoes, fontes, quadroGeral, chanceDeVenda, fatosParaAnalise, metaNoPeriodo, diasUteisEntre } from '../lib/novo/dashboard.js';
 import { taxasDe as taxasDeP } from '../lib/novo/metas.js';
 
 const N = (id, x) => ({ id, origem: 'pap', etapa: 'captacao', status: 'aberta', mes: '2026-12-01', criado_em: '2026-12-01T12:00:00Z', veiculos: [], ...x });
 const I = (negociacao_id, data, etapa, resultado = 'avancou') => ({ negociacao_id, data, etapa, resultado });
+const UTEIS = [1, 2, 3, 4, 5];
+const METAS = { meses: { '2026-12-01': { placas: 15 } } };
 
 test('painel: adesão por veículo (padrão 400, quantidade, valor próprio)', () => {
   assert.equal(adesaoPadrao({}), 400);
   assert.equal(adesaoPadrao({ adesao_padrao: 350 }), 350);
   assert.equal(valorAdesao({ veiculos: [{ qtd: 2 }, { qtd: 1, adesao: 600 }, { qtd: 1, adesao: 0 }] }), 2 * 400 + 600 + 0);
   assert.equal(valorAdesao({ veiculos: [{ qtd: 3, adesao: '' }] }, 300), 900);
+});
+
+test('painel: meta do período (mês inteiro = meta; pedaço = meta ÷ 20 × dias úteis) e esperado exato', () => {
+  assert.equal(diasUteisEntre('2026-12-01', '2026-12-02', UTEIS), 2);
+  assert.equal(metaNoPeriodo(METAS, 'venda', '2026-12-01', '2026-12-31', UTEIS), 15);
+  assert.equal(metaNoPeriodo(METAS, 'venda', '2026-12-01', '2026-12-02', UTEIS), 1.5);
+  assert.equal(metaNoPeriodo(METAS, 'venda', '2026-12-01', '2026-11-30', UTEIS), 0);
+  // 2 dias úteis concluídos (1º e 2) no dia 3: esperado 1,5 placa; projeção exata.
+  const f = funilMetas({ negs: [], interacoes: [], metas: METAS, ini: '2026-12-01', fim: '2026-12-31', hoje: '2026-12-03', dias: UTEIS });
+  const v = f.find((l) => l.etapa === 'venda');
+  assert.equal(v.meta, 15); assert.equal(v.esperado, 1.5); assert.equal(v.projecao, 0); assert.equal(v.situacao, 'abaixo');
+  const c = f.find((l) => l.etapa === 'captacao');
+  assert.ok(Number.isInteger(c.meta) && c.esperado > 0 && !Number.isInteger(c.esperado));
+  // Período livre dentro do mês: meta proporcional, arredondada para cima.
+  const p = funilMetas({ negs: [], interacoes: [], metas: METAS, ini: '2026-12-01', fim: '2026-12-11', hoje: '2026-12-20', dias: UTEIS });
+  assert.equal(p.find((l) => l.etapa === 'venda').meta, Math.ceil(15 / 20 * 9));
 });
 
 test('painel: chegadas por etapa e feito no período (venda em placas, remarcar e retomada não contam)', () => {
@@ -327,49 +345,57 @@ test('painel: chegadas por etapa e feito no período (venda em placas, remarcar 
   assert.equal(feitoNoPeriodo(negs, ints, 'venda', '2026-12-01', '2026-12-31'), 3);
   assert.equal(feitoNoPeriodo(negs, ints, 'venda', '2026-12-01', '2026-12-02'), 0);
   assert.deepEqual(metasDoVelocimetro(20), { mes: 20, semana: 5, dia: 1 });
-  const f = funilMetas({ negs, interacoes: ints, alvo: { placas: 10, captacao: 40 }, mes: '2026-12-01', hoje: '2026-12-15', dias: [1, 2, 3, 4, 5] });
+  const f = funilMetas({ negs, interacoes: ints, metas: METAS, ini: '2026-12-01', fim: '2026-12-31', hoje: '2026-12-15', dias: UTEIS });
   const v = f.find((l) => l.etapa === 'venda');
-  assert.equal(v.meta, 10); assert.equal(v.feito, 3); assert.ok(v.esperado > 4 && v.esperado < 6); assert.equal(v.situacao, 'abaixo');
-  assert.ok(v.projecao >= 6);
+  assert.equal(v.feito, 3); assert.equal(v.esperado, 15 / 20 * 10);
+  assert.equal(v.projecao, (3 / 11) * 22); // 11 dias úteis até hoje, 22 no mês (25/12 é feriado)
 });
 
-test('painel: conversões alvo × real e gargalo', () => {
-  const negs = [];
-  for (let k = 0; k < 10; k++) negs.push(N(`c${k}`, { etapa: k < 8 ? 'abordagem' : 'captacao' }));
-  negs.forEach((n, k) => { if (k < 2) n.etapa = 'diagnostico'; });
-  const c = conversoes(negs, '2026-12-01', {});
+test('painel: conversões no período (base mínima 3) e gargalo', () => {
+  const negs = []; const ints = [];
+  for (let k = 0; k < 10; k++) {
+    negs.push(N(`c${k}`));
+    if (k < 8) ints.push(I(`c${k}`, '2026-12-02T12:00:00Z', 'abordagem'));
+    if (k < 2) ints.push(I(`c${k}`, '2026-12-03T12:00:00Z', 'diagnostico'));
+  }
+  const c = conversoes(negs, ints, '2026-12-01', '2026-12-31', {});
   const ab = c.linhas.find((l) => l.para === 'abordagem');
-  assert.equal(ab.real, 0.8); assert.equal(ab.alvo, 0.7);
+  assert.equal(ab.real, 0.8); assert.equal(ab.alvo, 0.7); assert.equal(ab.base, 10);
   assert.equal(c.gargalo.para, 'diagnostico'); // 2/8 = 25% contra 70%
+  assert.equal(c.linhas.find((l) => l.para === 'cotacao').real, null); // base 2: poucos dados
+  // Fora do período não conta.
+  assert.equal(conversoes(negs, ints, '2026-11-01', '2026-11-30', {}).linhas[0].base, 0);
 });
 
-test('painel: fontes de captação (mês e 3 meses, sem retomada)', () => {
+test('painel: fontes de captação no período (sem retomada)', () => {
   const negs = [
-    N('1', { origem: 'pap' }), N('2', { origem: 'pap', etapa: 'cotacao' }), N('3', { origem: 'pap', status: 'ganha', etapa: 'venda', veiculos: [{ qtd: 2 }] }),
-    N('4', { origem: 'visita', mes: '2026-10-01' }), N('5', { origem: 'retomada' }),
+    N('1'), N('2', { etapa: 'cotacao' }), N('3', { status: 'ganha', etapa: 'venda', veiculos: [{ qtd: 2 }] }),
+    N('4', { origem: 'visita', criado_em: '2026-10-05T12:00:00Z' }), N('5', { origem: 'retomada' }),
   ];
-  const m = fontes(negs, '2026-12-01', 1);
+  const m = fontes(negs, '2026-12-01', '2026-12-31');
   assert.equal(m.length, 1);
   assert.deepEqual([m[0].entraram, m[0].cotacao, m[0].vendas, m[0].placas], [3, 2, 1, 2]);
-  assert.equal(fontes(negs, '2026-12-01', 3).find((f) => f.origem === 'visita').rotulo, 'Visita à empresa');
+  assert.equal(fontes(negs, '2026-10-01', '2026-12-31').find((f) => f.origem === 'visita').rotulo, 'Visita à empresa');
 });
 
-test('painel: DRE com adesões, despesas, projeções e perspectiva', () => {
+test('painel: quadro geral com adesões, despesas, projeções e perspectiva', () => {
   const negs = [
-    N('g', { status: 'ganha', etapa: 'venda', veiculos: [{ qtd: 2, adesao: 500 }], valor_mensal: 300 }),
+    N('g', { status: 'ganha', etapa: 'venda', encerrada_em: '2026-12-02T15:00:00Z', veiculos: [{ qtd: 2, adesao: 500 }], valor_mensal: 300 }),
     N('d', { etapa: 'diagnostico', veiculos: [{ qtd: 1 }] }),
     N('c', { etapa: 'captacao', veiculos: [{ qtd: 5 }] }),
   ];
   const diario = [{ data: '2026-12-02', tipo: 'pedagio', valor: 50 }, { data: '2026-12-02', tipo: 'atividade' }];
-  const d = dre({ negs, diario, metasMes: { placas: 10 }, padrao: 400, mes: '2026-12-01', hoje: '2026-12-15', dias: [1, 2, 3, 4, 5] });
+  const d = quadroGeral({ negs, diario, metas: { ...METAS, meses: { '2026-12-01': { placas: 10 } } }, padrao: 400, ini: '2026-12-01', fim: '2026-12-31', hoje: '2026-12-15', dias: UTEIS });
   assert.equal(d.receita, 1000); assert.equal(d.despesas, 50); assert.equal(d.resultado, 950); assert.equal(d.mediaPlaca, 500);
   assert.equal(d.seMeta.receita, 5000);
-  assert.ok(d.noRitmo.placas >= 4);
+  assert.equal(d.noRitmo.placas, (2 / 11) * 22);
   assert.equal(d.perspectiva.valor, 400); assert.equal(d.perspectiva.negociacoes, 1);
   const t = taxasDeP({});
   assert.ok(Math.abs(d.perspectiva.ponderado - 400 * chanceDeVenda('diagnostico', t)) < 1e-9);
   assert.ok(Math.abs(chanceDeVenda('vistoria', t) - 0.9) < 1e-9);
-  const fx = fatosParaAnalise({ funil: [], conv: conversoes(negs, '2026-12-01', {}), fts: [], d, mes: '2026-12-01', hoje: '2026-12-15', semana: {} });
-  assert.equal(fx.dre.receita, 1000);
+  // Venda fora do período não entra.
+  assert.equal(quadroGeral({ negs, diario, metas: METAS, ini: '2026-12-03', fim: '2026-12-31', hoje: '2026-12-15', dias: UTEIS }).receita, 0);
+  const fx = fatosParaAnalise({ funil: [], conv: conversoes(negs, [], '2026-12-01', '2026-12-31', {}), fts: [], d, ini: '2026-12-01', fim: '2026-12-31', hoje: '2026-12-15', semana: {} });
+  assert.equal(fx.quadro_geral.receita, 1000);
   assert.ok(!JSON.stringify(fx).includes('titulo'));
 });

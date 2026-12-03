@@ -215,3 +215,6 @@ body:has(.ios) { background: var(--bg, #f2f2f7); padding-bottom: 0; }
 .ios .nv-dre-l.total { font-weight: 700; border-top: 1px solid var(--sep); }
 .ios .nv-dre-l.neg > span:last-child { color: var(--perigo); }
 .ios .nv-dre-l > span:last-child { white-space: nowrap; }
+.ios .nv-periodo-acoes { display: flex; justify-content: space-between; gap: 10px; margin: -6px 4px 10px; }
+.ios .nv-periodo-form { margin-bottom: 12px; }
+.ios .nv-periodo-form input[type=date] { width: 100%; background: var(--bg); margin-top: 4px; }

@@ -4,9 +4,10 @@
 // a linha do tempo com os contatos, anotações e despesas do período.
 import { useEffect, useState } from 'react';
 import { useNovo } from '../_c/Provider.js';
-import PainelVista, { Linha, PERIODOS } from '../_c/PainelVista.js';
-import { mesDe, rotuloMes, somarMeses, isoDoInstante } from '../../../lib/novo/tempo.js';
-import { fimDoMes, reais } from '../../../lib/novo/painel.js';
+import PainelVista, { Linha, PERIODOS, SeletorPeriodo } from '../_c/PainelVista.js';
+import { periodoDoMes } from '../../../lib/novo/dashboard.js';
+import { mesDe, somarMeses, isoDoInstante } from '../../../lib/novo/tempo.js';
+import { reais } from '../../../lib/novo/painel.js';
 import { hojeISO, formatarData, inicioDaSemana } from '../../../lib/datas.js';
 
 const menor = (...xs) => xs.sort()[0];
@@ -17,16 +18,17 @@ export default function Gestor() {
   const hoje = hojeISO();
   const [token, setToken] = useState(null);
   const [periodo, setPeriodo] = useState('hoje');
-  const [mes, setMes] = useState(mesDe(hoje));
+  const [painel, setPainel] = useState(() => periodoDoMes(mesDe(hoje)));
+  const mes = mesDe(painel.ini);
   const [dados, setDados] = useState(undefined);
   const [erro, setErro] = useState(null);
   useEffect(() => { setToken(new URLSearchParams(window.location.search).get('t')); }, []);
   const p = PERIODOS(hoje).find((x) => x.valor === periodo);
-  const ini = periodo === 'mes' ? mes : p.inicio;
-  const fim = periodo === 'mes' ? fimDoMes(mes) : p.fim;
-  // Busca do 3º mês anterior (conversões reais e fontes de 3 meses) até o fim do mês do painel.
-  const buscaIni = menor(somarMeses(mes, -3), ini, inicioDaSemana(hoje));
-  const buscaFim = maior(fim, fimDoMes(mes));
+  const ini = periodo === 'mes' ? painel.ini : p.inicio;
+  const fim = periodo === 'mes' ? painel.fim : p.fim;
+  // Busca do mês anterior ao período (chegadas às etapas) até o fim do período do painel.
+  const buscaIni = menor(somarMeses(mes, -1), ini, inicioDaSemana(hoje));
+  const buscaFim = maior(fim, painel.fim);
 
   useEffect(() => {
     if (token === null) return;
@@ -52,14 +54,10 @@ export default function Gestor() {
   const gastos = diario.filter((d) => d.tipo !== 'atividade').reduce((s, d) => s + Number(d.valor || 0), 0);
   return (
     <main className="nv-gestor">
-      <div className="nv-mes">
-        <button type="button" className="menu-btn" onClick={() => setMes(somarMeses(mes, -1))} aria-label="Mês anterior">‹</button>
-        <h1>{dados.consultor} · {rotuloMes(mes)}</h1>
-        <button type="button" className="menu-btn" disabled={mes >= mesDe(hoje)} onClick={() => setMes(somarMeses(mes, 1))} aria-label="Próximo mês">›</button>
-      </div>
+      <SeletorPeriodo periodo={painel} onChange={setPainel} hoje={hoje} titulo={dados.consultor} />
       <p className="meta">Atualiza sozinho a cada minuto.</p>
       <PainelVista negs={dados.negociacoes} interacoes={dados.interacoes} diario={dados.diario}
-        metas={dados.metas} dias={dados.blocos?.dias || [1, 2, 3, 4, 5]} mes={mes} hoje={hoje} />
+        metas={dados.metas} dias={dados.blocos?.dias || [1, 2, 3, 4, 5]} ini={painel.ini} fim={painel.fim} hoje={hoje} />
 
       <h2>Atividades, anotações e despesas</h2>
       <div className="chips" role="group" aria-label="Período">

@@ -79,8 +79,8 @@ Especificação e decisões do usuário: `crm/docs/CRM-new.md` (não reabrir sem
 - Edge Functions: `cotacao` (lê o link checkout.cotacao.me), `resumo` (Gemini; segredo `GEMINI_API_KEY`, opcional
   `GEMINI_MODELO`; sem ele, tenta em ordem os modelos "lite" e passa ao próximo se um estiver sobrecarregado), `formalizar` (reescreve a anotação ditada em linguagem formal; mesmo segredo; sem ele o app usa
   `lib/novo/formalizar.js`), `notificar` (Web Push, `verify_jwt: false`, chaves VAPID geradas e guardadas em `segredos_internos`).
-- Painel (dez/2026): lógica em `lib/novo/dashboard.js` (velocímetro mês/semana÷4/dia÷5, funil meta/feito/esperado/projeção,
-  conversões alvo×real, fontes, DRE com a adesão de cada veículo; padrão R$ 400 em `config_new.metas.adesao_padrao`).
+- Painel (dez/2026): lógica em `lib/novo/dashboard.js` (período: mês ou datas livres; velocímetro mês/semana÷4/dia÷5, funil meta/feito/esperado (meta÷20 × dias úteis concluídos, exato)/projeção,
+  conversões alvo×real e fontes do período, "Quadro geral" com a adesão de cada veículo; padrão R$ 400 em `config_new.metas.adesao_padrao`).
   Edge Function `analise` (Gemini, só números; gerada 1×/dia no aparelho). O painel dos gestores é o mesmo, sem IA, + linha do tempo.
 - Ponta a ponta: `crm/e2e/novo.cjs` (mesmas variáveis; Node precisa de `NODE_USE_ENV_PROXY=1` e `TZ=America/Sao_Paulo` neste ambiente).
 - O funil antigo (Lead → MQL → SQL…) vale só para a versão atual. No `/new` o funil é Captação → Abordagem → Diagnóstico →

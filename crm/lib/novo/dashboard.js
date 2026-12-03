@@ -1,19 +1,56 @@
-// Painel (dez/2026): velocímetro por etapa, funil com meta/feito/esperado/projeção, conversões alvo × real,
-// fontes de captação e a "DRE" do mês com o valor das adesões. Mesma conta no seu painel e no dos gestores.
-import { ETAPAS, ordemEtapa, rotuloEtapa, rotuloOrigem, totalVeiculos } from './funil.js';
-import { PASSAGENS, taxasDe, taxasReais } from './metas.js';
-import { ritmo } from './coach.js';
-import { isoDoInstante, somarMeses, mesDe } from './tempo.js';
+// Painel (dez/2026): tudo calculado sobre um PERÍODO [ini, fim] (o mês, por padrão, ou um intervalo livre de datas):
+// velocímetro por etapa, funil com meta/feito/esperado/projeção, conversões alvo × real, fontes de captação e o
+// "Quadro geral" (adesões, despesas, projeções). Mesma conta no seu painel e no dos gestores.
+//
+// Meta e esperado seguem a conta do consultor: meta diária = meta do mês ÷ 20 (semana = mês ÷ 4, dia = semana ÷ 5).
+// - Meta do período: o mês inteiro vale a meta do mês; um pedaço de mês vale meta diária × dias úteis do pedaço
+//   (sem passar da meta do mês). Períodos que cruzam meses somam os pedaços.
+// - Esperado: a meta dos dias úteis JÁ CONCLUÍDOS (até ontem). Ex.: 15 placas, 2 dias completos → 1,5.
+// - Projeção: o ritmo atual (feito ÷ dias úteis até hoje) × dias úteis do período. Números exatos, sem arredondar.
+import { ETAPAS, ordemEtapa, rotuloOrigem, totalVeiculos } from './funil.js';
+import { PASSAGENS, taxasDe, metasPorEtapa, metasDoMes } from './metas.js';
+import { isoDoInstante, somarMeses, mesDe, ehDiaUtil } from './tempo.js';
 import { despesasDoPeriodo, fimDoMes } from './painel.js';
+import { somarDias } from '../datas.js';
 
 export const ADESAO_PADRAO = 400;
 export const adesaoPadrao = (metas) => (Number(metas?.adesao_padrao) > 0 ? Number(metas.adesao_padrao) : ADESAO_PADRAO);
 
 const qtd = (v) => (Number(v.qtd) > 0 ? Number(v.qtd) : 1);
-// Valor de adesão de uma negociação: soma de (adesão do veículo × quantidade). Veículo sem valor usa o padrão.
 const temValor = (a) => a !== null && a !== undefined && a !== '' && Number.isFinite(Number(a)) && Number(a) >= 0;
 export const adesaoDoVeiculo = (v, padrao = ADESAO_PADRAO) => (temValor(v?.adesao) ? Number(v.adesao) : padrao);
+// Valor de adesão de uma negociação: soma de (adesão do veículo × quantidade). Veículo sem valor usa o padrão.
 export const valorAdesao = (n, padrao = ADESAO_PADRAO) => (n?.veiculos || []).reduce((s, v) => s + qtd(v) * adesaoDoVeiculo(v, padrao), 0);
+
+const menor = (a, b) => (a < b ? a : b);
+const maior = (a, b) => (a > b ? a : b);
+
+// Dias úteis entre a e b (inclusive); 0 se b < a.
+export function diasUteisEntre(a, b, dias) {
+  let n = 0;
+  for (let d = a; d <= b; d = somarDias(d, 1)) if (ehDiaUtil(d, dias)) n++;
+  return n;
+}
+
+// Período padrão: o mês. Rótulo curto para a tela.
+export const periodoDoMes = (mes) => ({ ini: mesDe(mes), fim: fimDoMes(mes) });
+export const ehMesInteiro = (ini, fim) => ini === mesDe(ini) && fim === fimDoMes(ini);
+
+// Meta de uma etapa (em "Venda concretizada": placas) num período [a, b], mês a mês.
+export function metaNoPeriodo(metas, etapa, a, b, dias) {
+  if (b < a) return 0;
+  let total = 0;
+  for (let mes = mesDe(a); mes <= b; mes = somarMeses(mes, 1)) {
+    const alvo = metasPorEtapa(metasDoMes(metas, mes));
+    const metaMes = metaDaEtapa(alvo, etapa);
+    if (!metaMes) continue;
+    const de = maior(a, mes);
+    const ate = menor(b, fimDoMes(mes));
+    if (de === mes && ate === fimDoMes(mes)) total += metaMes;
+    else total += Math.min(metaMes, (metaMes / 20) * diasUteisEntre(de, ate, dias));
+  }
+  return total;
+}
 
 // O que não é avanço: remarcação, pedido de apoio, perda e a criação automática do card de retomada.
 const NAO_AVANCO = ['adiada', 'apoio', 'perdida'];
@@ -59,26 +96,48 @@ export const metaDaEtapa = (alvo, etapa) => (etapa === 'venda' ? alvo?.placas : 
 // Meta semanal = mês ÷ 4; diária = semana ÷ 5.
 export const metasDoVelocimetro = (metaMes) => ({ mes: metaMes, semana: metaMes / 4, dia: metaMes / 20 });
 
-// Funil do mês com Meta, Feito, Esperado até hoje e Projeção no ritmo atual.
-export function funilMetas({ negs, interacoes, alvo, mes, hoje, dias }) {
+// Dias úteis do período: total, concluídos (até ontem) e até hoje (para o ritmo).
+export function diasDoPeriodo(ini, fim, hoje, dias) {
+  return {
+    total: diasUteisEntre(ini, fim, dias),
+    concluidos: diasUteisEntre(ini, menor(fim, somarDias(hoje, -1)), dias),
+    ateHoje: diasUteisEntre(ini, menor(fim, hoje), dias),
+  };
+}
+
+export const situacao = (feito, esperado) => (esperado == null ? null : feito >= esperado ? 'ok' : feito >= esperado * 0.8 ? 'perto' : 'abaixo');
+
+// Funil do período com Meta (inteira), Feito, Esperado (exato) e Projeção (exata).
+export function funilMetas({ negs, interacoes, metas, ini, fim, hoje, dias }) {
   const ch = chegadas(negs, interacoes);
-  const fim = fimDoMes(mes);
+  const dp = diasDoPeriodo(ini, fim, hoje, dias);
   return ETAPAS.map((e) => {
-    const meta = metaDaEtapa(alvo, e.valor);
-    const feito = feitoNoPeriodo(negs, interacoes, e.valor, mes, fim, ch);
-    const r = ritmo(feito, meta, mes, hoje, dias);
-    return { etapa: e.valor, rotulo: e.rotulo, unidade: e.valor === 'venda' ? 'placas' : 'negociações', meta, feito,
-      esperado: r ? r.esperado : null, projecao: r ? r.projecao : null,
-      situacao: !r ? null : feito >= r.esperado ? 'ok' : feito >= r.esperado * 0.8 ? 'perto' : 'abaixo' };
+    const metaExata = metaNoPeriodo(metas, e.valor, ini, fim, dias);
+    const meta = Math.ceil(metaExata - 1e-9);
+    const feito = feitoNoPeriodo(negs, interacoes, e.valor, ini, fim, ch);
+    const esperado = meta ? metaNoPeriodo(metas, e.valor, ini, menor(fim, somarDias(hoje, -1)), dias) : null;
+    const projecao = hoje > fim ? feito : dp.ateHoje ? (feito / dp.ateHoje) * dp.total : null;
+    return { etapa: e.valor, rotulo: e.rotulo, unidade: e.valor === 'venda' ? 'placas' : 'negociações', meta, feito, esperado, projecao,
+      situacao: meta && hoje >= ini ? situacao(feito, esperado) : null };
   });
 }
 
-// Conversões: taxa alvo (Ajustes) × taxa real (últimos 3 meses + este, com pelo menos 5 cards na etapa anterior).
-// Gargalo: a passagem em que o real fica mais abaixo do alvo.
-export function conversoes(negs, mes, metasMes) {
+// Conversões no período: das negociações que chegaram a uma etapa no período, quantas chegaram à seguinte
+// (até o fim do período). Alvo = taxas de Ajustes. Gargalo = a passagem em que o real fica mais abaixo do alvo.
+export const MIN_BASE = 3;
+export function conversoes(negs, interacoes, ini, fim, metasMes) {
+  const ch = chegadas(negs, interacoes);
   const alvo = taxasDe(metasMes);
-  const real = taxasReais(negs, mes);
-  const linhas = PASSAGENS.map((p) => ({ para: p.para, de: p.de, rotulo: p.rotulo, alvo: alvo[p.para], real: real[p.para] }));
+  const linhas = PASSAGENS.map((p) => {
+    let base = 0; let foram = 0;
+    for (const n of negs) {
+      const c = ch.get(n.id);
+      if (!c?.[p.de] || c[p.de] < ini || c[p.de] > fim) continue;
+      base++;
+      if (c[p.para] && c[p.para] <= fim) foram++;
+    }
+    return { para: p.para, de: p.de, rotulo: p.rotulo, alvo: alvo[p.para], base, foram, real: base >= MIN_BASE ? foram / base : null };
+  });
   let gargalo = null;
   for (const l of linhas) {
     if (l.real == null || l.real >= l.alvo) continue;
@@ -88,13 +147,13 @@ export function conversoes(negs, mes, metasMes) {
   return { linhas, gargalo };
 }
 
-// Fontes de captação: quantas negociações entraram por canal, quantas chegaram à cotação e quantas viraram venda.
-// `meses` = 1 (só o mês) ou 3 (o mês e os dois anteriores). Retomadas ficam de fora (não são entrada nova).
-export function fontes(negs, mes, meses = 1) {
-  const ini = somarMeses(mes, -(meses - 1));
+// Fontes de captação: negociações que entraram no período, por canal; quantas chegaram à cotação e quantas
+// viraram venda. Retomadas ficam de fora (não são entrada nova).
+export function fontes(negs, ini, fim) {
   const m = new Map();
   for (const n of negs) {
-    if (n.mes < ini || n.mes > mes || n.origem === 'retomada') continue;
+    const d = n.criado_em ? isoDoInstante(n.criado_em) : null;
+    if (!d || d < ini || d > fim || n.origem === 'retomada') continue;
     const k = n.origem || 'outro';
     const x = m.get(k) || { origem: k, rotulo: rotuloOrigem(k), entraram: 0, cotacao: 0, vendas: 0, placas: 0 };
     x.entraram++;
@@ -114,47 +173,51 @@ export function chanceDeVenda(etapa, taxas) {
   return p;
 }
 
-// "DRE" do mês: receita = adesões dos veículos vendidos; despesas = diário (combustível, pedágio, alimentação…).
+// Quadro geral do período: receita = adesões dos veículos vendidos (vendas ganhas no período); despesas = diário.
 // Projeções: se bater a meta de placas e no ritmo atual (placas e despesas proporcionais aos dias úteis).
 // Perspectiva: adesões das negociações abertas a partir do Diagnóstico (e quanto disso deve virar venda pelas taxas).
-export function dre({ negs, diario, metasMes, padrao = ADESAO_PADRAO, mes, hoje, dias }) {
-  const ganhas = negs.filter((n) => n.mes === mes && n.status === 'ganha');
+export function quadroGeral({ negs, diario, metas, padrao = ADESAO_PADRAO, ini, fim, hoje, dias }) {
+  const dentro = (ts) => { const d = isoDoInstante(ts); return d >= ini && d <= fim; };
+  const ganhas = negs.filter((n) => n.status === 'ganha' && n.encerrada_em && dentro(n.encerrada_em));
   const placas = ganhas.reduce((s, n) => s + totalVeiculos(n), 0);
   const receita = ganhas.reduce((s, n) => s + valorAdesao(n, padrao), 0);
   const mensalidades = ganhas.reduce((s, n) => s + (Number(n.valor_mensal) || 0), 0);
-  const desp = despesasDoPeriodo(diario, mes, fimDoMes(mes));
+  const desp = despesasDoPeriodo(diario, ini, fim);
   const mediaPlaca = placas ? receita / placas : padrao;
-  const metaPlacas = Number(metasMes?.placas) || 0;
-  const r = ritmo(placas, metaPlacas || 1, mes, hoje, dias);
-  const fracao = r?.fracaoMes || 0;
+  const dp = diasDoPeriodo(ini, fim, hoje, dias);
+  const fracao = hoje > fim ? 1 : dp.total ? dp.ateHoje / dp.total : 0;
   const despesasProj = fracao ? desp.total / fracao : desp.total;
-  const taxas = taxasDe(metasMes);
-  const abertas = negs.filter((n) => n.mes === mes && n.status === 'aberta' && ordemEtapa(n.etapa) >= ordemEtapa('diagnostico'));
-  const emAberto = abertas.reduce((s, n) => s + valorAdesao(n, padrao), 0);
-  const ponderado = abertas.reduce((s, n) => s + valorAdesao(n, padrao) * chanceDeVenda(n.etapa, taxas), 0);
+  const metaPlacas = metaNoPeriodo(metas, 'venda', ini, fim, dias);
+  const projPlacas = hoje > fim ? placas : dp.ateHoje ? (placas / dp.ateHoje) * dp.total : null;
+  const taxas = taxasDe(metasDoMes(metas, mesDe(fim)));
+  const abertas = negs.filter((n) => n.status === 'aberta' && ordemEtapa(n.etapa) >= ordemEtapa('diagnostico'));
   return {
     placas, vendas: ganhas.length, receita, mensalidades, despesas: desp.total, porTipo: desp.porTipo, resultado: receita - desp.total,
     mediaPlaca, despesasProj, fracao,
-    seMeta: metaPlacas ? { placas: metaPlacas, receita: metaPlacas * mediaPlaca, resultado: metaPlacas * mediaPlaca - despesasProj } : null,
-    noRitmo: r ? { placas: r.projecao, receita: r.projecao * mediaPlaca, resultado: r.projecao * mediaPlaca - despesasProj } : null,
-    perspectiva: { negociacoes: abertas.length, placas: abertas.reduce((s, n) => s + totalVeiculos(n), 0), valor: emAberto, ponderado },
+    seMeta: metaPlacas ? { placas: Math.ceil(metaPlacas - 1e-9), receita: Math.ceil(metaPlacas - 1e-9) * mediaPlaca,
+      resultado: Math.ceil(metaPlacas - 1e-9) * mediaPlaca - despesasProj } : null,
+    noRitmo: projPlacas != null ? { placas: projPlacas, receita: projPlacas * mediaPlaca, resultado: projPlacas * mediaPlaca - despesasProj } : null,
+    perspectiva: {
+      negociacoes: abertas.length, placas: abertas.reduce((s, n) => s + totalVeiculos(n), 0),
+      valor: abertas.reduce((s, n) => s + valorAdesao(n, padrao), 0),
+      ponderado: abertas.reduce((s, n) => s + valorAdesao(n, padrao) * chanceDeVenda(n.etapa, taxas), 0),
+    },
   };
 }
 
 // Números enxutos (sem nomes, sem telefones) para a análise da IA.
-export function fatosParaAnalise({ funil, conv, fts, d, mes, hoje, semana }) {
+export function fatosParaAnalise({ funil, conv, fts, d, ini, fim, hoje, semana }) {
   const pct = (x) => (x == null ? null : Math.round(x * 100));
+  const r1 = (x) => (x == null ? null : Math.round(x * 10) / 10);
   return {
-    mes, hoje, fracao_do_mes_util_passada: pct(d.fracao),
-    funil: funil.map((l) => ({ etapa: l.rotulo, unidade: l.unidade, meta: l.meta, feito: l.feito, esperado_ate_hoje: l.esperado == null ? null : Math.round(l.esperado * 10) / 10, projecao: l.projecao })),
+    periodo: { de: ini, ate: fim }, hoje, fracao_dos_dias_uteis_passada: pct(d.fracao),
+    funil: funil.map((l) => ({ etapa: l.rotulo, unidade: l.unidade, meta: l.meta, feito: l.feito, esperado_ate_ontem: r1(l.esperado), projecao: r1(l.projecao) })),
     semana_atual: semana,
-    conversoes: conv.linhas.map((l) => ({ passagem: l.rotulo, alvo_pct: pct(l.alvo), real_pct: pct(l.real) })),
+    conversoes: conv.linhas.map((l) => ({ passagem: l.rotulo, alvo_pct: pct(l.alvo), real_pct: pct(l.real), base: l.base })),
     gargalo_conversao: conv.gargalo ? conv.gargalo.rotulo : null,
     fontes: fts.map((f) => ({ canal: f.rotulo, entraram: f.entraram, cotacao: f.cotacao, vendas: f.vendas })),
-    dre: { placas: d.placas, receita: Math.round(d.receita), despesas: Math.round(d.despesas), resultado: Math.round(d.resultado),
+    quadro_geral: { placas: d.placas, receita: Math.round(d.receita), despesas: Math.round(d.despesas), resultado: Math.round(d.resultado),
       projecao_no_ritmo: d.noRitmo && Math.round(d.noRitmo.resultado), se_bater_meta: d.seMeta && Math.round(d.seMeta.resultado),
       em_aberto_desde_diagnostico: Math.round(d.perspectiva.valor) },
   };
 }
-
-export { rotuloEtapa, mesDe };

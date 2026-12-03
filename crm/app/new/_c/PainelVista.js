@@ -1,41 +1,42 @@
 'use client';
-// Painel (o seu e o dos gestores): velocímetro por etapa (mês, semana = mês ÷ 4, hoje = semana ÷ 5), funil do mês
-// (meta, feito, esperado até hoje, projeção), conversões alvo × real, fontes de captação, análise da IA (só no seu)
-// e a "DRE" do mês com as adesões. As contas ficam em lib/novo/dashboard.js.
+// Painel (o seu e o dos gestores), sobre um período [ini, fim] (o mês, por padrão, ou datas livres): velocímetro por
+// etapa (com semana = mês ÷ 4 e hoje = semana ÷ 5), funil (meta, feito, esperado, projeção), conversões alvo × real,
+// fontes de captação, quadro geral (adesões, despesas, projeções) e a análise da IA (só no seu).
+// As contas ficam em lib/novo/dashboard.js.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { reais, despesa, DESPESAS, fimDoMes } from '../../../lib/novo/painel.js';
 import { metasPorEtapa, metasDoMes } from '../../../lib/novo/metas.js';
 import { ETAPAS, rotuloEtapa, tipo, rotuloOrigem } from '../../../lib/novo/funil.js';
-import { mesDe, isoDoInstante, rotuloMes } from '../../../lib/novo/tempo.js';
-import { chegadas, feitoNoPeriodo, metaDaEtapa, metasDoVelocimetro, funilMetas, conversoes, fontes, dre, adesaoPadrao, fatosParaAnalise } from '../../../lib/novo/dashboard.js';
+import { mesDe, isoDoInstante, somarMeses, rotuloMes } from '../../../lib/novo/tempo.js';
+import { chegadas, feitoNoPeriodo, metaDaEtapa, metasDoVelocimetro, funilMetas, conversoes, fontes, quadroGeral, adesaoPadrao, fatosParaAnalise, situacao, ehMesInteiro, periodoDoMes } from '../../../lib/novo/dashboard.js';
 import { formatarData, inicioDaSemana, somarDias } from '../../../lib/datas.js';
 import { useNovo } from './Provider.js';
 
-const num = (x) => (x == null ? '—' : Number.isInteger(x) ? String(x) : x.toLocaleString('pt-BR', { maximumFractionDigits: 1 }));
+// Números exatos (referência): até 2 casas; inteiros sem casas.
+const num = (x) => (x == null ? '—' : Number.isInteger(x) ? String(x) : x.toLocaleString('pt-BR', { maximumFractionDigits: 2 }));
 const pct = (x) => (x == null ? '—' : `${Math.round(x * 100)}%`);
 const SITUACAO = {
   ok: { ico: '✓', txt: 'No ritmo' },
   perto: { ico: '≈', txt: 'Quase no ritmo' },
   abaixo: { ico: '▼', txt: 'Abaixo do ritmo' },
 };
-const situacao = (feito, esperado) => (esperado == null ? null : feito >= esperado ? 'ok' : feito >= esperado * 0.8 ? 'perto' : 'abaixo');
 
 // Arco do velocímetro: p de 0 a 1, da esquerda (0) para a direita (1) por cima.
 const ponto = (p, r = 80) => [100 - r * Math.cos(Math.PI * p), 100 - r * Math.sin(Math.PI * p)];
 const arco = (p) => { const [x0, y0] = ponto(0); const [x1, y1] = ponto(Math.max(0.0001, Math.min(1, p))); return `M ${x0} ${y0} A 80 80 0 0 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`; };
 
-function Velocimetro({ negs, interacoes, alvo, funil, mes, hoje, mesAtual }) {
+function Velocimetro({ negs, interacoes, metas, funil, ini, fim, hoje }) {
   const [etapa, setEtapa] = useState('venda');
   const ch = useMemo(() => chegadas(negs, interacoes), [negs, interacoes]);
   const linha = funil.find((l) => l.etapa === etapa);
-  const meta = metaDaEtapa(alvo, etapa);
-  const m = metasDoVelocimetro(meta);
+  const meta = linha.meta;
+  const comHoje = hoje >= ini && hoje <= fim;
+  const m = metasDoVelocimetro(metaDaEtapa(metasPorEtapa(metasDoMes(metas, mesDe(hoje))), etapa));
   const semIni = inicioDaSemana(hoje);
-  const feitoSem = feitoNoPeriodo(negs, interacoes, etapa, semIni < mes ? mes : semIni, hoje, ch);
+  const feitoSem = feitoNoPeriodo(negs, interacoes, etapa, semIni < ini ? ini : semIni, hoje, ch);
   const feitoDia = feitoNoPeriodo(negs, interacoes, etapa, hoje, hoje, ch);
   const p = meta ? linha.feito / meta : 0;
   const pe = meta && linha.esperado != null ? Math.min(1, linha.esperado / meta) : null;
-  const sit = mesAtual ? linha.situacao : null;
   const [tx0, ty0] = ponto(pe ?? 0, 66); const [tx1, ty1] = ponto(pe ?? 0, 94);
   const unidade = etapa === 'venda' ? 'placas' : 'negociações';
   const tiles = [
@@ -51,18 +52,18 @@ function Velocimetro({ negs, interacoes, alvo, funil, mes, hoje, mesAtual }) {
         ))}
       </div>
       <div className="nv-gauge">
-        <svg viewBox="0 0 200 112" role="img" aria-label={`${rotuloEtapa(etapa)}: ${linha.feito} de ${meta || 'sem meta'} ${unidade} no mês`}>
+        <svg viewBox="0 0 200 112" role="img" aria-label={`${rotuloEtapa(etapa)}: ${linha.feito} de ${meta || 'sem meta'} ${unidade} no período`}>
           <path d={arco(1)} className="nv-gauge-trilho" />
           {p > 0 && <path d={arco(p)} className="nv-gauge-valor"><title>{`Feito: ${linha.feito} de ${meta}`}</title></path>}
-          {pe != null && mesAtual && <line x1={tx0} y1={ty0} x2={tx1} y2={ty1} className="nv-gauge-esperado"><title>{`Esperado até hoje: ${num(linha.esperado)}`}</title></line>}
+          {pe != null && <line x1={tx0} y1={ty0} x2={tx1} y2={ty1} className="nv-gauge-esperado"><title>{`Esperado: ${num(linha.esperado)}`}</title></line>}
         </svg>
         <div className="nv-gauge-centro">
           <div className="nv-gauge-num" data-testid="velocimetro-feito">{linha.feito}</div>
-          <div className="meta">{meta ? `de ${meta} ${unidade} no mês` : `${unidade} no mês · sem meta`}</div>
+          <div className="meta">{meta ? `de ${meta} ${unidade} no período` : `${unidade} no período · sem meta`}</div>
         </div>
       </div>
-      {sit && <p className={`nv-sit ${sit}`}><span aria-hidden="true">{SITUACAO[sit].ico}</span> {SITUACAO[sit].txt} · esperado até hoje {num(Math.round(linha.esperado * 10) / 10)} · projeção {linha.projecao}</p>}
-      {mesAtual && meta > 0 && (
+      {linha.situacao && <p className={`nv-sit ${linha.situacao}`}><span aria-hidden="true">{SITUACAO[linha.situacao].ico}</span> {SITUACAO[linha.situacao].txt} · esperado {num(linha.esperado)} · projeção {num(linha.projecao)}</p>}
+      {comHoje && m.mes > 0 && (
         <div className="nv-tiles">
           {tiles.map((t) => {
             const s = situacao(t.feito, t.meta);
@@ -77,29 +78,29 @@ function Velocimetro({ negs, interacoes, alvo, funil, mes, hoje, mesAtual }) {
           })}
         </div>
       )}
-      {!meta && <p className="meta">Sem meta de placas para {rotuloMes(mes).toLowerCase()}. Defina em Ajustes.</p>}
+      {!meta && <p className="meta">Sem meta de placas para o período. Defina em Ajustes.</p>}
     </section>
   );
 }
 
-function TabelaFunil({ funil, mesAtual }) {
+function TabelaFunil({ funil }) {
   return (
     <section className="nv-viz">
       <table className="nv-tab" data-testid="funil-metas">
-        <thead><tr><th>Etapa</th><th>Meta</th><th>Feito</th><th>{mesAtual ? 'Esperado hoje' : 'Esperado'}</th><th>Projeção</th></tr></thead>
+        <thead><tr><th>Etapa</th><th>Meta</th><th>Feito</th><th>Esperado</th><th>Projeção</th></tr></thead>
         <tbody>
           {funil.map((l) => (
             <tr key={l.etapa}>
               <td>{l.etapa === 'venda' ? 'Venda (placas)' : l.rotulo}</td>
               <td>{l.meta || '—'}</td>
-              <td><strong>{l.feito}</strong>{mesAtual && l.situacao && l.situacao !== 'ok' ? <span className={`nv-sit-ico ${l.situacao}`} title={SITUACAO[l.situacao].txt}> {SITUACAO[l.situacao].ico}</span> : null}</td>
-              <td>{l.esperado == null ? '—' : num(Math.round(l.esperado * 10) / 10)}</td>
-              <td>{l.projecao ?? '—'}</td>
+              <td><strong>{l.feito}</strong>{l.situacao && l.situacao !== 'ok' ? <span className={`nv-sit-ico ${l.situacao}`} title={SITUACAO[l.situacao].txt}> {SITUACAO[l.situacao].ico}</span> : null}</td>
+              <td data-testid={`esperado-${l.etapa}`}>{num(l.esperado)}</td>
+              <td>{num(l.projecao)}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <p className="meta">Feito = negociações que chegaram à etapa no mês (na venda, placas). Projeção = ritmo atual até o fim do mês útil.{mesAtual ? ' ▼ abaixo do esperado · ≈ quase lá.' : ''}</p>
+      <p className="meta">Feito = negociações que chegaram à etapa no período (na venda, placas). Esperado = meta diária (mês ÷ 20) × dias úteis já concluídos. Projeção = ritmo atual até o fim do período. ▼ abaixo do esperado · ≈ quase lá.</p>
     </section>
   );
 }
@@ -114,30 +115,24 @@ function Conversoes({ conv }) {
           <div key={l.para} className={`nv-conv${garg ? ' gargalo' : ''}`}>
             <div className="nv-conv-cab"><span>{l.rotulo}</span>{garg && <span className="nv-tag-garg">⚠ Gargalo</span>}</div>
             <div className="nv-conv-linha">
-              <div className="nv-bullet" title={`Real ${pct(l.real)} · alvo ${pct(l.alvo)}`}>
+              <div className="nv-bullet" title={`Real ${pct(l.real)} (${l.foram} de ${l.base}) · alvo ${pct(l.alvo)}`}>
                 {l.real != null && <div className="nv-bullet-real" style={{ width: `${Math.min(100, l.real * 100)}%` }} />}
                 <div className="nv-bullet-alvo" style={{ left: `${Math.min(100, l.alvo * 100)}%` }} />
               </div>
-              <span className="nv-conv-num">{l.real == null ? <span className="meta">poucos dados</span> : pct(l.real)} <span className="meta">/ {pct(l.alvo)}</span></span>
+              <span className="nv-conv-num">{l.real == null ? <span className="meta">{l.base ? `só ${l.base}` : 'sem dados'}</span> : pct(l.real)} <span className="meta">/ {pct(l.alvo)}</span></span>
             </div>
           </div>
         );
       })}
-      <p className="meta">Real = últimos 3 meses e este (precisa de 5 cards na etapa anterior). Gargalo = a passagem mais abaixo do alvo.</p>
+      <p className="meta">Real = das negociações que chegaram a uma etapa no período, quantas passaram para a seguinte (a partir de 3). Gargalo = a passagem mais abaixo do alvo.</p>
     </section>
   );
 }
 
-function Fontes({ negs, mes }) {
-  const [meses, setMeses] = useState(1);
-  const fts = fontes(negs, mes, meses);
+function Fontes({ fts }) {
   const max = Math.max(1, ...fts.map((f) => f.entraram));
   return (
     <section className="nv-viz" data-testid="fontes">
-      <div className="nv-viz-filtro" role="group" aria-label="Período das fontes">
-        <button type="button" className="opcao" aria-pressed={meses === 1} onClick={() => setMeses(1)}>Mês</button>
-        <button type="button" className="opcao" aria-pressed={meses === 3} onClick={() => setMeses(3)}>3 meses</button>
-      </div>
       <div className="nv-legenda"><span><i className="nv-sw f1" />Entraram</span><span><i className="nv-sw f2" />Cotação</span><span><i className="nv-sw f3" />Venda</span></div>
       {!fts.length && <p className="meta">Nenhuma negociação nova no período.</p>}
       {fts.map((f) => (
@@ -150,15 +145,14 @@ function Fontes({ negs, mes }) {
           </div>
         </div>
       ))}
-      <p className="meta">Retomadas não entram (não são entrada nova). Cotação = chegou à cotação ou além.</p>
+      <p className="meta">Negociações criadas no período. Retomadas não entram (não são entrada nova). Cotação = chegou à cotação ou além.</p>
     </section>
   );
 }
 
 // Micro-relatório da IA: gerado uma vez por dia (guardado no aparelho), com botão para atualizar.
-function Analise({ fatos, mes, hoje }) {
+function Analise({ fatos, chave, automatico, hoje }) {
   const { sb, online, carregado, fila } = useNovo();
-  const chave = `analise:${mes}`;
   const [estado, setEstado] = useState(null);
   const ultimos = useRef(fatos);
   ultimos.current = fatos; // sempre os números mais recentes (não os do primeiro desenho, antes de carregar)
@@ -181,7 +175,7 @@ function Analise({ fatos, mes, hoje }) {
     try { guardado = JSON.parse(localStorage.getItem(chave) || 'null'); } catch { /* nada */ }
     setEstado(guardado);
     // Espera um instante: "carregado" liga um pouco antes de os dados novos chegarem à tela.
-    if ((!guardado || guardado.dia !== hoje) && pronto && online && mes === mesDe(hoje)) {
+    if (automatico && (!guardado || guardado.dia !== hoje) && pronto && online) {
       const t = setTimeout(gerar, 1500);
       return () => clearTimeout(t);
     }
@@ -190,18 +184,18 @@ function Analise({ fatos, mes, hoje }) {
   }, [chave, hoje, pronto]);
   return (
     <section className="nv-viz nv-ia" data-testid="analise-ia">
-      {estado?.texto ? <div className="nv-ia-texto">{estado.texto}</div> : !estado?.gerando && <p className="meta">Sem análise ainda.</p>}
+      {estado?.texto ? <div className="nv-ia-texto">{estado.texto}</div> : !estado?.gerando && <p className="meta">{automatico ? 'Sem análise ainda.' : 'Toque em Gerar para analisar este período.'}</p>}
       {estado?.gerando && <p className="meta">Analisando os números…</p>}
       {estado?.erro && <p className="erro-txt">{estado.erro}</p>}
       <div className="nv-ia-rodape">
         <span className="meta">{estado?.em ? `Gerada ${new Date(estado.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · Gemini` : 'Gemini'}</span>
-        <button type="button" className="nv-linkbtn" disabled={estado?.gerando || !online || !pronto} onClick={gerar}>Atualizar</button>
+        <button type="button" className="nv-linkbtn" disabled={estado?.gerando || !online || !pronto} onClick={gerar}>{estado?.texto ? 'Atualizar' : 'Gerar'}</button>
       </div>
     </section>
   );
 }
 
-function Dre({ d }) {
+function Quadro({ d }) {
   const linha = (rot, v, cls = '', tid) => <div className={`nv-dre-l ${cls}`} data-testid={tid}><span>{rot}</span><span>{v}</span></div>;
   return (
     <section className="nv-viz nv-dre" data-testid="dre">
@@ -212,46 +206,80 @@ function Dre({ d }) {
       {linha('Resultado', reais(d.resultado), `total ${d.resultado < 0 ? 'neg' : ''}`, 'dre-resultado')}
       {d.mensalidades > 0 && linha('Mensalidades vendidas (informativo)', `${reais(d.mensalidades)}/mês`, 'sub')}
 
-      <div className="nv-dre-grupo">Projeção do mês</div>
-      {d.noRitmo && linha(`No ritmo atual (${d.noRitmo.placas} placas)`, reais(d.noRitmo.resultado), d.noRitmo.resultado < 0 ? 'neg' : '')}
+      <div className="nv-dre-grupo">Projeção do período</div>
+      {d.noRitmo && linha(`No ritmo atual (${num(d.noRitmo.placas)} placas)`, reais(d.noRitmo.resultado), d.noRitmo.resultado < 0 ? 'neg' : '')}
       {d.seMeta ? linha(`Se bater a meta (${d.seMeta.placas} placas)`, reais(d.seMeta.resultado), d.seMeta.resultado < 0 ? 'neg' : '') : linha('Se bater a meta', 'sem meta', 'sub')}
-      <p className="meta">Adesão média {reais(d.mediaPlaca)} por placa · despesas projetadas {reais(d.despesasProj)} (no ritmo do mês útil).</p>
+      <p className="meta">Adesão média {reais(d.mediaPlaca)} por placa · despesas projetadas {reais(d.despesasProj)} (no ritmo dos dias úteis).</p>
 
-      <div className="nv-dre-grupo">Em negociação (do Diagnóstico em diante)</div>
+      <div className="nv-dre-grupo">Em negociação hoje (do Diagnóstico em diante)</div>
       {linha(`${d.perspectiva.negociacoes} negociação(ões) · ${d.perspectiva.placas} veículo(s)`, reais(d.perspectiva.valor), '', 'dre-aberto')}
       {linha('Esperado pelas taxas do funil', reais(d.perspectiva.ponderado), 'sub')}
     </section>
   );
 }
 
-export default function PainelVista({ negs, interacoes, diario = [], metas = {}, dias, mes, hoje, timeline = false, analise = false }) {
-  const mesAtual = mes === mesDe(hoje);
-  const refHoje = mesAtual ? hoje : fimDoMes(mes);
-  const doMes = metasDoMes(metas, mes);
-  const alvo = metasPorEtapa(doMes) || {};
+// Escolha do período: setas trocam o mês inteiro; "Período" abre De/Até para um intervalo livre.
+export const rotuloPeriodo = ({ ini, fim }) => (ehMesInteiro(ini, fim) ? rotuloMes(ini) : `${formatarData(ini).slice(0, 5)} a ${formatarData(fim)}`);
+export function SeletorPeriodo({ periodo, onChange, hoje, titulo = 'Painel' }) {
+  const [aberto, setAberto] = useState(false);
+  const [de, setDe] = useState(periodo.ini);
+  const [ate, setAte] = useState(periodo.fim);
+  const inteiro = ehMesInteiro(periodo.ini, periodo.fim);
+  const mes = mesDe(periodo.ini);
+  const irMes = (m) => { onChange(periodoDoMes(m)); setAberto(false); };
+  const valido = de && ate && de <= ate;
+  return (
+    <div className="nv-periodo">
+      <div className="nv-mes">
+        <button type="button" className="menu-btn" onClick={() => irMes(somarMeses(mes, -1))} aria-label="Mês anterior">‹</button>
+        <h1 data-testid="titulo-periodo">{titulo} · {rotuloPeriodo(periodo)}</h1>
+        <button type="button" className="menu-btn" onClick={() => irMes(inteiro ? somarMeses(mes, 1) : mes)} aria-label="Próximo mês" disabled={inteiro && mes >= mesDe(hoje)}>›</button>
+      </div>
+      <div className="nv-periodo-acoes">
+        <button type="button" className="nv-linkbtn" onClick={() => { setDe(periodo.ini); setAte(periodo.fim); setAberto((x) => !x); }} data-testid="abrir-periodo">
+          {aberto ? 'Fechar' : 'Escolher período (datas)'}</button>
+        {!inteiro && <button type="button" className="nv-linkbtn" onClick={() => irMes(mesDe(hoje))}>Voltar ao mês atual</button>}
+      </div>
+      {aberto && (
+        <div className="nv-viz nv-periodo-form">
+          <div className="nv-grade">
+            <label className="nv-mini">De<input type="date" value={de} onChange={(e) => setDe(e.target.value)} data-testid="periodo-de" /></label>
+            <label className="nv-mini">Até<input type="date" value={ate} onChange={(e) => setAte(e.target.value)} data-testid="periodo-ate" /></label>
+          </div>
+          {!valido && <p className="erro-txt">A data inicial precisa ser antes da final.</p>}
+          <button type="button" className="btn" style={{ marginTop: 10 }} disabled={!valido} onClick={() => { onChange({ ini: de, fim: ate }); setAberto(false); }}>Ver este período</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function PainelVista({ negs, interacoes, diario = [], metas = {}, dias, ini, fim, hoje, timeline = false, analise = false }) {
   const padrao = adesaoPadrao(metas);
-  const funil = useMemo(() => funilMetas({ negs, interacoes, alvo, mes, hoje: refHoje, dias }), [negs, interacoes, alvo.placas, alvo.captacao, mes, refHoje, dias]); // eslint-disable-line react-hooks/exhaustive-deps
-  const conv = conversoes(negs, mes, doMes);
-  const d = dre({ negs, diario, metasMes: doMes, padrao, mes, hoje: refHoje, dias });
-  const fatos = analise ? fatosParaAnalise({ funil, conv, fts: fontes(negs, mes, 1), d, mes, hoje,
+  const funil = useMemo(() => funilMetas({ negs, interacoes, metas, ini, fim, hoje, dias }), [negs, interacoes, metas, ini, fim, hoje, dias]);
+  const conv = useMemo(() => conversoes(negs, interacoes, ini, fim, metasDoMes(metas, mesDe(fim))), [negs, interacoes, ini, fim, metas]);
+  const fts = useMemo(() => fontes(negs, ini, fim), [negs, ini, fim]);
+  const d = quadroGeral({ negs, diario, metas, padrao, ini, fim, hoje, dias });
+  const mesCorrente = ehMesInteiro(ini, fim) && ini === mesDe(hoje);
+  const fatos = analise ? fatosParaAnalise({ funil, conv, fts, d, ini, fim, hoje,
     semana: { placas: feitoNoPeriodo(negs, interacoes, 'venda', inicioDaSemana(hoje), hoje), captacoes: feitoNoPeriodo(negs, interacoes, 'captacao', inicioDaSemana(hoje), hoje) } }) : null;
   return (
     <div className="nv-painel">
       <h2>Velocímetro</h2>
-      <Velocimetro negs={negs} interacoes={interacoes} alvo={alvo} funil={funil} mes={mes} hoje={refHoje} mesAtual={mesAtual} />
-      <h2>Funil do mês</h2>
-      <TabelaFunil funil={funil} mesAtual={mesAtual} />
+      <Velocimetro negs={negs} interacoes={interacoes} metas={metas} funil={funil} ini={ini} fim={fim} hoje={hoje} />
+      <h2>Funil</h2>
+      <TabelaFunil funil={funil} />
       <h2>Conversões: alvo × real</h2>
       <Conversoes conv={conv} />
       <h2>Fontes de captação</h2>
-      <Fontes negs={negs} mes={mes} />
-      <h2>DRE do mês</h2>
-      <Dre d={d} />
-      {analise && mesAtual && (<><h2>Análise da IA</h2><Analise fatos={fatos} mes={mes} hoje={hoje} /></>)}
+      <Fontes fts={fts} />
+      <h2>Quadro geral</h2>
+      <Quadro d={d} />
+      {analise && (<><h2>Análise da IA</h2><Analise fatos={fatos} chave={`analise:${ini}:${fim}`} automatico={mesCorrente} hoje={hoje} /></>)}
 
       {timeline && <Linha negs={negs}
-        interacoes={interacoes.filter((i) => !i.privada && isoDoInstante(i.data) >= mes && isoDoInstante(i.data) <= fimDoMes(mes))}
-        diario={diario.filter((x) => !x.privada && x.data >= mes && x.data <= fimDoMes(mes))} />}
+        interacoes={interacoes.filter((i) => !i.privada && isoDoInstante(i.data) >= ini && isoDoInstante(i.data) <= fim)}
+        diario={diario.filter((x) => !x.privada && x.data >= ini && x.data <= fim)} />}
     </div>
   );
 }
@@ -306,6 +334,6 @@ export function Linha({ negs, interacoes, diario }) {
 export const PERIODOS = (hoje) => [
   { valor: 'hoje', rotulo: 'Hoje', inicio: hoje, fim: hoje },
   { valor: 'semana', rotulo: 'Semana', inicio: inicioDaSemana(hoje), fim: somarDias(inicioDaSemana(hoje), 6) },
-  { valor: 'mes', rotulo: 'Mês', inicio: mesDe(hoje), fim: fimDoMes(mesDe(hoje)) },
+  { valor: 'mes', rotulo: 'Período do painel', inicio: mesDe(hoje), fim: fimDoMes(mesDe(hoje)) },
 ];
 export { DESPESAS };
