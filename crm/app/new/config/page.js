@@ -9,6 +9,7 @@ import { opsNovaAcao } from '../../../lib/acoes.js';
 import { PASSAGENS, TAXAS_PADRAO, taxasDe, metasPorEtapa, metaPlacas, conversaoTotal, metasDoMes, comMetaDoMes } from '../../../lib/novo/metas.js';
 import { mesDe, somarMeses, rotuloMes } from '../../../lib/novo/tempo.js';
 import { hojeISO } from '../../../lib/datas.js';
+import { adesaoPadrao } from '../../../lib/novo/dashboard.js';
 
 const DIAS = [{ v: 1, r: 'Seg' }, { v: 2, r: 'Ter' }, { v: 3, r: 'Qua' }, { v: 4, r: 'Qui' }, { v: 5, r: 'Sex' }, { v: 6, r: 'Sáb' }, { v: 0, r: 'Dom' }];
 const tokenNovo = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 32);
@@ -114,6 +115,12 @@ export default function Config() {
         </table>
       )}
 
+      <h2>Valor da adesão</h2>
+      <label className="rot" htmlFor="cfg-adesao">Adesão padrão por veículo (R$)</label>
+      <CampoNumero id="cfg-adesao" min={0} max={1000000} decimal valor={adesaoPadrao(metas)} data-testid="adesao-padrao"
+        onChange={(n) => setMetas((m) => ({ ...m, adesao_padrao: n }))} />
+      <p className="meta">Já vem preenchida em cada veículo novo (você muda na negociação). Soma no painel e na DRE.</p>
+
       <h2>Blocos de tempo</h2>
       <div className="chips">
         {DIAS.map((d) => (
@@ -121,9 +128,9 @@ export default function Config() {
             onClick={() => setBlocos({ ...blocos, dias: blocos.dias.includes(d.v) ? blocos.dias.filter((x) => x !== d.v) : [...blocos.dias, d.v] })}>{d.r}</button>
         ))}
       </div>
-      <label className="rot">☀️ Presencial (visita, PAP, retorno presencial)</label>
+      <label className="rot">Presencial (visita, PAP, retorno presencial)</label>
       <div className="linha">{faixa('presencial', 0)}<span style={{ flex: '0 0 auto' }}>às</span>{faixa('presencial', 1)}</div>
-      <label className="rot">🏢 Escritório (ligação, WhatsApp, cotação, vídeo)</label>
+      <label className="rot">Escritório (ligação, WhatsApp, cotação, vídeo)</label>
       <div className="linha">{faixa('escritorio', 0)}<span style={{ flex: '0 0 auto' }}>às</span>{faixa('escritorio', 1)}</div>
       <div className="nv-grade" style={{ marginTop: 8 }}>
         <label className="nv-mini">Limite por bloco (dia cheio)
@@ -131,7 +138,7 @@ export default function Config() {
         <label className="nv-mini">Esfriando após (dias)
           <CampoNumero min={1} max={90} valor={frio} onChange={setFrio} /></label>
       </div>
-      <button type="button" className="btn" style={{ marginTop: 12 }} onClick={salvar}>Salvar metas e blocos</button>
+      <button type="button" className="btn" style={{ marginTop: 12 }} onClick={salvar}>Salvar metas, adesão e blocos</button>
 
       <h2>Painel dos gestores</h2>
       <p className="meta">Link só de leitura, sem login. Mostra sua produtividade, as negociações, as anotações (menos as "só para mim") e o diário. Nunca telefone nem placa.</p>

@@ -5,15 +5,20 @@
   --ok: #248a3d; --ok-bg: #e8f7ec; --aviso: #c93400; --aviso-bg: #fff4e5; --perigo: #ff3b30; --perigo-bg: #ffecea;
   --cinza: #7676801f; --sombra: 0 1px 2px rgba(0,0,0,.04), 0 2px 8px rgba(0,0,0,.05); --raio: 14px;
   --ganha-bg: #eef5ff; --perdida-bg: #fff1f2; --coach: #af52de;
+  /* Gráficos (paleta validada: azul ordinal; status com ícone + texto) */
+  --viz-1: #257de0; --viz-f1: #84b9f3; --viz-f2: #257de0; --viz-f3: #0f4a96; --viz-trilho: #e7e7e7; --viz-tinta: #191919;
+  --st-ok: #0aac23; --st-aviso: #c27c00; --st-critico: #dc3c3d;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", Roboto, "Segoe UI", sans-serif;
   letter-spacing: -0.01em; color: var(--texto); background: var(--bg); min-height: 100vh;
-  padding-bottom: calc(84px + env(safe-area-inset-bottom));
+  padding-bottom: calc(130px + env(safe-area-inset-bottom));
 }
 @media (prefers-color-scheme: dark) {
   .ios {
     --bg: #000000; --card: #1c1c1e; --texto: #ffffff; --suave: #8e8e93; --suave2: #ebebf599; --borda: #2c2c2e; --sep: #38383a;
     --primaria: #0a84ff; --sel-bg: #0a84ff; --ok: #30d158; --ok-bg: #0f2a17; --aviso: #ff9f0a; --aviso-bg: #2b1d05;
     --perigo: #ff453a; --perigo-bg: #2d0f0d; --cinza: #7676803d; --sombra: none; --ganha-bg: #0d1d33; --perdida-bg: #2a1013;
+    --viz-1: #338ced; --viz-f1: #1757ac; --viz-f2: #338ced; --viz-f3: #9dc8f7; --viz-trilho: #303030; --viz-tinta: #efefef;
+    --st-ok: #0aac23; --st-aviso: #fbb315; --st-critico: #eb6263;
   }
 }
 body:has(.ios) { background: var(--bg, #f2f2f7); padding-bottom: 0; }
@@ -30,7 +35,7 @@ body:has(.ios) { background: var(--bg, #f2f2f7); padding-bottom: 0; }
 /* Barra de cima */
 .ios .ios-topo { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; justify-content: space-between;
   padding: calc(8px + env(safe-area-inset-top)) 12px 6px 16px;
-  background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); }
+  background: color-mix(in srgb, var(--bg) 96%, transparent); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); }
 .ios .ios-sync { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; color: var(--suave); font: inherit; font-size: .82rem; padding: 6px 0; }
 .ios .ios-ponto { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
 .ios .ios-sync.pend .ios-ponto { background: var(--aviso); }
@@ -150,3 +155,63 @@ body:has(.ios) { background: var(--bg, #f2f2f7); padding-bottom: 0; }
 .ios .nv-taxa input { background: var(--cinza); min-height: 36px; padding: 6px 10px; }
 .ios .nv-veic { background: var(--card); border-radius: 12px; padding: 6px; }
 .ios .nv-veic input[type=text], .ios .nv-veic input[type=number] { background: var(--cinza); min-height: 40px; }
+.ios .nv-veic { display: block; margin-bottom: 8px; }
+.ios .nv-veic-linha { display: flex; gap: 6px; align-items: center; }
+.ios .nv-veic-linha input[type=text]:not(.nv-qtd):not(.nv-adesao-campo) { flex: 1; min-width: 0; }
+.ios .nv-veic .nv-qtd { flex: 0 0 56px; width: 56px; }
+.ios .nv-adesao { margin-top: 6px; padding-left: 4px; }
+.ios .nv-adesao .nv-adesao-campo { flex: 0 0 96px; width: 96px; }
+
+/* Painel (dez/2026) */
+.ios .nv-viz { background: var(--card); border-radius: var(--raio); padding: 14px; box-shadow: var(--sombra); }
+.ios .nv-viz-filtro { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 8px; scrollbar-width: none; }
+.ios .nv-viz-filtro .opcao { flex: 0 0 auto; min-height: 34px; padding: 0 12px; font-size: .85rem; border-radius: 17px; }
+.ios .nv-gauge { position: relative; max-width: 300px; margin: 0 auto; }
+.ios .nv-gauge svg { width: 100%; display: block; overflow: visible; }
+.ios .nv-gauge-trilho { fill: none; stroke: var(--viz-trilho); stroke-width: 14; stroke-linecap: round; }
+.ios .nv-gauge-valor { fill: none; stroke: var(--viz-1); stroke-width: 14; stroke-linecap: round; }
+.ios .nv-gauge-esperado { stroke: var(--viz-tinta); stroke-width: 2.5; stroke-linecap: round; }
+.ios .nv-gauge-centro { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; }
+.ios .nv-gauge-num { font-size: 2.6rem; font-weight: 700; line-height: 1; letter-spacing: -0.03em; }
+.ios .nv-sit { text-align: center; font-size: .88rem; margin: 10px 0 0; color: var(--texto); }
+.ios .nv-sit span, .ios .nv-sit-ico { font-weight: 700; }
+.ios .nv-sit.ok span, .ios .nv-sit-ico.ok { color: var(--st-ok); }
+.ios .nv-sit.perto span, .ios .nv-sit-ico.perto { color: var(--st-aviso); }
+.ios .nv-sit.abaixo span, .ios .nv-sit-ico.abaixo { color: var(--st-critico); }
+.ios .nv-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.ios .nv-tile { background: var(--bg); border-radius: 12px; padding: 10px 12px; }
+.ios .nv-tile-num { font-size: 1.35rem; font-weight: 700; }
+.ios .nv-tile-sub { font-size: .75rem; }
+.ios .nv-bar { height: 6px; border-radius: 3px; background: var(--viz-trilho); margin: 6px 0 4px; overflow: hidden; }
+.ios .nv-bar > div { height: 100%; border-radius: 3px; background: var(--viz-1); }
+.ios .nv-tab { width: 100%; border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.ios .nv-tab th { font-size: .72rem; font-weight: 500; color: var(--suave); text-align: right; padding: 0 4px 6px; }
+.ios .nv-tab th:first-child, .ios .nv-tab td:first-child { text-align: left; }
+.ios .nv-tab td { text-align: right; padding: 8px 4px; border-top: .5px solid var(--borda); }
+.ios .nv-legenda { display: flex; gap: 14px; font-size: .78rem; color: var(--suave); margin-bottom: 8px; }
+.ios .nv-legenda span { display: inline-flex; align-items: center; gap: 5px; }
+.ios .nv-sw { display: inline-block; width: 12px; height: 8px; border-radius: 2px; background: var(--viz-1); }
+.ios .nv-sw.alvo { width: 2.5px; height: 12px; border-radius: 1px; background: var(--viz-tinta); }
+.ios .nv-sw.f1 { background: var(--viz-f1); } .ios .nv-sw.f2 { background: var(--viz-f2); } .ios .nv-sw.f3 { background: var(--viz-f3); }
+.ios .nv-conv, .ios .nv-fonte { padding: 8px 0; border-top: .5px solid var(--borda); }
+.ios .nv-conv:first-of-type { border-top: 0; }
+.ios .nv-conv-cab { display: flex; justify-content: space-between; gap: 8px; font-size: .88rem; margin-bottom: 5px; }
+.ios .nv-conv-linha { display: flex; align-items: center; gap: 10px; }
+.ios .nv-bullet { position: relative; flex: 1; height: 10px; border-radius: 4px; background: var(--viz-trilho); }
+.ios .nv-bullet-real { height: 100%; border-radius: 4px; background: var(--viz-1); }
+.ios .nv-bullet-alvo { position: absolute; top: -4px; width: 2.5px; height: 18px; margin-left: -1px; border-radius: 1px; background: var(--viz-tinta); }
+.ios .nv-conv-num { flex: 0 0 86px; text-align: right; font-size: .88rem; font-variant-numeric: tabular-nums; }
+.ios .nv-conv.gargalo .nv-conv-cab > span:first-child { font-weight: 600; }
+.ios .nv-tag-garg { font-size: .75rem; font-weight: 600; color: var(--aviso); background: var(--aviso-bg); border-radius: 6px; padding: 1px 6px; }
+.ios .nv-fonte-barras { position: relative; height: 12px; }
+.ios .nv-fonte-barras > div { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; min-width: 4px; box-shadow: 2px 0 0 var(--card); }
+.ios .nv-fonte-barras .f1 { background: var(--viz-f1); } .ios .nv-fonte-barras .f2 { background: var(--viz-f2); } .ios .nv-fonte-barras .f3 { background: var(--viz-f3); }
+.ios .nv-ia-texto { white-space: pre-wrap; font-size: .95rem; line-height: 1.45; }
+.ios .nv-ia-rodape { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+.ios .nv-dre-grupo { font-size: .75rem; font-weight: 600; color: var(--suave); text-transform: uppercase; letter-spacing: .02em; margin: 14px 0 4px; }
+.ios .nv-dre-grupo:first-child { margin-top: 0; }
+.ios .nv-dre-l { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: .5px solid var(--borda); font-variant-numeric: tabular-nums; }
+.ios .nv-dre-l.sub { color: var(--suave); font-size: .85rem; padding-left: 10px; border-top: 0; }
+.ios .nv-dre-l.total { font-weight: 700; border-top: 1px solid var(--sep); }
+.ios .nv-dre-l.neg > span:last-child { color: var(--perigo); }
+.ios .nv-dre-l > span:last-child { white-space: nowrap; }

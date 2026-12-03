@@ -42,3 +42,12 @@ até a captação digital ser validada (não automatizar antes de provar o canal
 
 ## Onde está
 Telas `crm/app/new/` (quadro, agenda, painel, diário, config, gestor); lógica `crm/lib/novo/`; banco `0005`/`0006`.
+
+## Painel novo (dez/2026, decisões do usuário)
+- Um velocímetro com filtro por etapa (padrão: Venda concretizada, em placas): mês, meta semanal = mês ÷ 4, diária = semana ÷ 5.
+- Funil do mês: Meta, Feito, Esperado até hoje, Projeção no ritmo atual (sem paradas/perdidas).
+- Conversões: taxa alvo (Ajustes) × real, com o gargalo destacado. Fontes de captação (entraram → cotação → venda), mês ou 3 meses.
+- Análise da IA (Gemini) no fim do seu painel: volume de atividade e gargalos; gerada 1×/dia, botão Atualizar. Não vai para os gestores.
+- DRE: adesões dos veículos vendidos − despesas do diário; projeção se bater a meta e no ritmo atual; perspectiva das abertas do Diagnóstico em diante.
+- Cada veículo tem "Adesão (R$)", padrão R$ 400 (editável em Ajustes), já preenchida e editável na negociação.
+- Nova origem "Visita à empresa". Painel dos gestores = o mesmo painel + linha do tempo (contatos, anotações, despesas).

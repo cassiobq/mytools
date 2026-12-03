@@ -73,13 +73,16 @@ Especificação e decisões do usuário: `crm/docs/CRM-new.md` (não reabrir sem
 - Banco: migração `0005_crm_new.sql` (tabelas novas, aditiva: `negociacoes`, `interacoes`, `pessoas`, `empresas`, `diario`,
   `config_new`, `push_inscricoes`, `segredos_internos`; funções `painel_gestor(token,…)` e `importar_legado()`) e
   `0006_agendador_push.sql` (pg_cron 8h30/17h → Edge Function `notificar`) `0007_anotacao_bruta.sql` (transcrição original da anotação) e `0008_excluir_e_duplo_clique.sql` (excluir negociação;
-  2º card do mesmo usuário em menos de 1 s é descartado). Em dez/2026 o `apply_migration` funcionou direto.
+  2º card do mesmo usuário em menos de 1 s é descartado) e `0009_painel_adesao.sql` (origem "visita"; adesão por veículo no painel_gestor). Em dez/2026 o `apply_migration` funcionou direto.
 - Lógica pura em `crm/lib/novo/` (testes `crm/test/novo.test.mjs`). `lib/novo/cotacao.js` é copiado para a Edge Function
   `cotacao` por `node crm/scripts/copiar-lib-cotacao.mjs` (o teste acusa cópia velha).
 - Edge Functions: `cotacao` (lê o link checkout.cotacao.me), `resumo` (Gemini; segredo `GEMINI_API_KEY`, opcional
   `GEMINI_MODELO`; sem ele, tenta em ordem os modelos "lite" e passa ao próximo se um estiver sobrecarregado), `formalizar` (reescreve a anotação ditada em linguagem formal; mesmo segredo; sem ele o app usa
   `lib/novo/formalizar.js`), `notificar` (Web Push, `verify_jwt: false`, chaves VAPID geradas e guardadas em `segredos_internos`).
-- Ponta a ponta: `crm/e2e/novo.cjs` (mesmas variáveis; Node precisa de `NODE_USE_ENV_PROXY=1` neste ambiente).
+- Painel (dez/2026): lógica em `lib/novo/dashboard.js` (velocímetro mês/semana÷4/dia÷5, funil meta/feito/esperado/projeção,
+  conversões alvo×real, fontes, DRE com a adesão de cada veículo; padrão R$ 400 em `config_new.metas.adesao_padrao`).
+  Edge Function `analise` (Gemini, só números; gerada 1×/dia no aparelho). O painel dos gestores é o mesmo, sem IA, + linha do tempo.
+- Ponta a ponta: `crm/e2e/novo.cjs` (mesmas variáveis; Node precisa de `NODE_USE_ENV_PROXY=1` e `TZ=America/Sao_Paulo` neste ambiente).
 - O funil antigo (Lead → MQL → SQL…) vale só para a versão atual. No `/new` o funil é Captação → Abordagem → Diagnóstico →
   Cotação → Vistoria → Venda, igual para PF e PJ, e o card é a negociação.
 

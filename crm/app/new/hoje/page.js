@@ -63,7 +63,7 @@ export default function Agenda() {
       </section>
       {bloco('Presencial', b.presencial, d.presencial, 'presencial')}
       {bloco('Escritório', b.escritorio, d.escritorio, 'escritorio')}
-      <p className="meta">{formatarData(dia)} · blocos e limite em Configurações.</p>
+      <p className="meta">{formatarData(dia)} · blocos e limite em Ajustes.</p>
     </main>
   );
 }

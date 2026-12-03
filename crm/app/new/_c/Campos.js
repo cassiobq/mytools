@@ -4,12 +4,16 @@ import { useState } from 'react';
 import { novoId } from '../../../lib/novo/operacoes.js';
 import { linkValido } from '../../../lib/novo/cotacao.js';
 import { reais } from '../../../lib/novo/painel.js';
+import { adesaoPadrao, adesaoDoVeiculo } from '../../../lib/novo/dashboard.js';
 import { formatarData } from '../../../lib/datas.js';
 import { useNovo } from './Provider.js';
 import CampoNumero from '../../CampoNumero.js';
 
 // Lista livre de veículos: muda à vontade durante a negociação (começa com 5, termina com 3 ou 7).
+// Cada veículo tem o valor da adesão (por veículo), já preenchido com o padrão de Ajustes (R$ 400) e editável.
 export function Veiculos({ valor, onChange }) {
+  const { config } = useNovo();
+  const padrao = adesaoPadrao(config?.metas);
   const lista = valor || [];
   const mudar = (i, campo, v) => onChange(lista.map((x, k) => (k === i ? { ...x, [campo]: v } : x)));
   return (
@@ -17,13 +21,20 @@ export function Veiculos({ valor, onChange }) {
       <label className="rot">Veículos</label>
       {lista.map((v, i) => (
         <div key={v.id || i} className="nv-veic">
-          <input type="text" placeholder="Ex.: Onix 2021, Frota de caminhões" value={v.descricao || ''} onChange={(e) => mudar(i, 'descricao', e.target.value)} aria-label="Descrição do veículo" />
-          <CampoNumero min={1} className="nv-qtd" valor={v.qtd ?? 1} onChange={(n) => mudar(i, 'qtd', n)} aria-label="Quantidade" />
-          <button type="button" className="opcao nv-tipo" onClick={() => mudar(i, 'tipo', v.tipo === 'empresa' ? 'pessoal' : 'empresa')}>{v.tipo === 'empresa' ? 'Empresa' : 'Pessoal'}</button>
-          <button type="button" className="fechar" aria-label="Tirar veículo" onClick={() => onChange(lista.filter((_, k) => k !== i))}>×</button>
+          <div className="nv-veic-linha">
+            <input type="text" placeholder="Ex.: Onix 2021, Frota de caminhões" value={v.descricao || ''} onChange={(e) => mudar(i, 'descricao', e.target.value)} aria-label="Descrição do veículo" />
+            <CampoNumero min={1} className="nv-qtd" valor={v.qtd ?? 1} onChange={(n) => mudar(i, 'qtd', n)} aria-label="Quantidade" />
+            <button type="button" className="opcao nv-tipo" onClick={() => mudar(i, 'tipo', v.tipo === 'empresa' ? 'pessoal' : 'empresa')}>{v.tipo === 'empresa' ? 'Empresa' : 'Pessoal'}</button>
+            <button type="button" className="fechar" aria-label="Tirar veículo" onClick={() => onChange(lista.filter((_, k) => k !== i))}>×</button>
+          </div>
+          <div className="nv-veic-linha nv-adesao">
+            <span className="meta">Adesão R$</span>
+            <CampoNumero min={0} max={1000000} decimal className="nv-adesao-campo" valor={adesaoDoVeiculo(v, padrao)} onChange={(n) => mudar(i, 'adesao', n)} aria-label="Adesão do veículo (R$)" data-testid="adesao-veiculo" />
+            <span className="meta">{Number(v.qtd) > 1 ? `por veículo · total ${reais(adesaoDoVeiculo(v, padrao) * Number(v.qtd))}` : 'por veículo'}</span>
+          </div>
         </div>
       ))}
-      <button type="button" className="btn sec" onClick={() => onChange([...lista, { id: novoId(), descricao: '', qtd: 1, tipo: 'pessoal' }])}>+ Veículo</button>
+      <button type="button" className="btn sec" onClick={() => onChange([...lista, { id: novoId(), descricao: '', qtd: 1, tipo: 'pessoal', adesao: padrao }])}>+ Veículo</button>
     </div>
   );
 }

@@ -33,6 +33,7 @@ export const blocoDoTipo = (v) => tipo(v).bloco;
 
 export const ORIGENS = [
   { valor: 'pap', rotulo: 'PAP' },
+  { valor: 'visita', rotulo: 'Visita à empresa' },
   { valor: 'indicacao', rotulo: 'Indicação' },
   { valor: 'instagram', rotulo: 'Instagram' },
   { valor: 'anuncio', rotulo: 'Anúncio' },

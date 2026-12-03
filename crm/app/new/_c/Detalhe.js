@@ -16,6 +16,7 @@ import { CotacaoLink, ResumoCotacao, Veiculos } from './Campos.js';
 import Proximo, { proximoValido } from './Proximo.js';
 import { descreverProximo } from './Card.js';
 import { useNovo } from './Provider.js';
+import { adesaoPadrao } from '../../../lib/novo/dashboard.js';
 import CampoNumero from '../../CampoNumero.js';
 import Anotacao from './Anotacao.js';
 
@@ -94,7 +95,7 @@ export default function Detalhe({ id, onFechar, gravar, onNova }) {
             <CotacaoLink onLida={(c) => {
               const campos = { cotacoes: [...(n.cotacoes || []), c] };
               if (c.mensalidade != null && n.valor_mensal == null) campos.valor_mensal = c.mensalidade;
-              if (c.veiculo && !(n.veiculos || []).length) campos.veiculos = [{ id: crypto.randomUUID(), descricao: c.veiculo, qtd: 1, tipo: n.empresa_id ? 'empresa' : 'pessoal', placa: c.placa }];
+              if (c.veiculo && !(n.veiculos || []).length) campos.veiculos = [{ id: crypto.randomUUID(), descricao: c.veiculo, qtd: 1, tipo: n.empresa_id ? 'empresa' : 'pessoal', placa: c.placa, adesao: adesaoPadrao(config?.metas) }];
               gravar(opsEditar(n, campos), 'Cotação', true);
             }} />
           )}

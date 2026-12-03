@@ -61,6 +61,8 @@ async function escolher(raiz, grupo, nome) {
   await escolher(dlg, 'Etapa alcançada', 'Diagnóstico');
   await dlg.getByRole('button', { name: '+ Veículo' }).click();
   await dlg.getByLabel('Descrição do veículo').fill('Onix 2021');
+  assert.equal(await dlg.getByTestId('adesao-veiculo').inputValue(), '400', 'adesão já vem com o padrão');
+  await dlg.getByTestId('adesao-veiculo').fill('550');
   await dlg.locator('#nv-anot').fill('Quer cotação do Onix, usa para trabalhar.');
   await dlg.getByLabel('Natureza do próximo passo').selectOption('ligacao');
   await escolher(dlg, 'Quando', 'Amanhã');
@@ -73,6 +75,7 @@ async function escolher(raiz, grupo, nome) {
   assert.equal(n1.contexto, 'PF');
   assert.equal(n1.proximo_tipo, 'ligacao');
   assert.equal(n1.veiculos[0].descricao, 'Onix 2021');
+  assert.equal(Number(n1.veiculos[0].adesao), 550);
   const ints1 = await rest(s, `interacoes?negociacao_id=eq.${n1.id}&select=*`);
   assert.equal(ints1.length, 1);
   ok('nova negociação salva no banco (pessoa, card e interação)');
@@ -208,8 +211,13 @@ async function escolher(raiz, grupo, nome) {
   // 8) Painel.
   await page.goto(`${CRM_URL}/new/painel/`);
   await page.getByRole('heading', { name: 'Funil do mês' }).waitFor({ timeout: 20000 });
+  for (const t of ['velocimetro', 'funil-metas', 'conversoes', 'fontes', 'dre', 'analise-ia']) await page.getByTestId(t).waitFor();
+  await page.getByTestId('velocimetro').getByRole('button', { name: 'Captação' }).click();
+  assert.ok(Number(await page.getByTestId('velocimetro-feito').textContent()) >= 2, 'velocímetro na captação conta os cards do mês');
+  await page.getByTestId('velocimetro').getByRole('button', { name: 'Venda' }).click();
+  const ia = await page.locator('.nv-ia-texto, [data-testid=analise-ia] .erro-txt').first().waitFor({ timeout: 60000 }).then(() => page.getByTestId('analise-ia').textContent());
   await foto(page, '06-painel');
-  ok('painel abre');
+  ok(`painel: velocímetro (filtro por etapa), funil, conversões, fontes, DRE e IA ("${ia.slice(0, 80)}…")`);
 
   // 9) Link dos gestores: cria e abre sem login.
   await page.goto(`${CRM_URL}/new/config/`);
@@ -242,7 +250,8 @@ async function escolher(raiz, grupo, nome) {
   for (let k = 0; k < passos; k++) await page.getByRole('button', { name: 'Mês anterior' }).click();
   assert.equal(await page.getByTestId('meta-placas').inputValue(), '15', 'mudar o mês seguinte não mexe neste');
   ok('metas atreladas ao mês: o seguinte herda; mudar um não altera o outro');
-  await page.getByRole('button', { name: 'Salvar metas e blocos' }).click();
+  assert.equal(await page.getByTestId('adesao-padrao').inputValue(), '400');
+  await page.getByRole('button', { name: 'Salvar metas, adesão e blocos' }).click();
   await esperarSalvo(page, 'Configuração');
   if (!(await page.getByTestId('link-gestor').count())) {
     await page.getByRole('button', { name: 'Criar link dos gestores' }).click();
@@ -252,13 +261,15 @@ async function escolher(raiz, grupo, nome) {
   const anon = await browser.newContext({ viewport: { width: 400, height: 860 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
   const pg = await anon.newPage();
   await pg.goto(link.replace(/^https?:\/\/[^/]+/, CRM_URL));
-  await pg.getByRole('heading', { name: /_Consultor Teste · atividades/ }).waitFor({ timeout: 20000 });
+  await pg.getByRole('heading', { name: /_Consultor Teste · / }).waitFor({ timeout: 20000 });
+  for (const t of ['velocimetro', 'funil-metas', 'conversoes', 'fontes', 'dre']) await pg.getByTestId(t).waitFor();
+  assert.equal(await pg.getByTestId('analise-ia').count(), 0, 'IA só no painel do consultor');
   const contatos = Number(await pg.getByTestId('g-contatos').textContent());
   assert.ok(contatos >= 4, `contatos de hoje no painel do gestor: ${contatos}`);
   await pg.getByText(nome2).first().waitFor();
   assert.equal(await pg.getByText('64 90000-0000').count(), 0, 'telefone não aparece para o gestor');
   await foto(pg, '07-gestor');
-  ok(`painel dos gestores abre sem login (${contatos} contatos hoje) e sem telefone`);
+  ok(`painel dos gestores: mesmo painel (sem IA) + linha do tempo (${contatos} contatos hoje), sem telefone`);
   await pg.goto(`${CRM_URL}/new/gestor/?t=token-invalido-000000000000000`);
   await pg.getByText(/Link inválido/).waitFor({ timeout: 20000 });
   ok('token inválido não mostra nada');
