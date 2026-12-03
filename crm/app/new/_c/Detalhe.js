@@ -16,7 +16,7 @@ import { CotacaoLink, ResumoCotacao, Veiculos } from './Campos.js';
 import Proximo, { proximoValido } from './Proximo.js';
 import { descreverProximo } from './Card.js';
 import { useNovo } from './Provider.js';
-import { adesaoPadrao } from '../../../lib/novo/dashboard.js';
+import { adesaoPadrao, valorAdesao } from '../../../lib/novo/dashboard.js';
 import CampoNumero from '../../CampoNumero.js';
 import Anotacao from './Anotacao.js';
 
@@ -35,7 +35,7 @@ export default function Detalhe({ id, onFechar, gravar, onNova }) {
   const hist = interacoesDe.get(n.id) || [];
   const comp = compromissoDe(n, pessoas);
   const fechar = () => (modo ? setModo(null) : onFechar());
-  const titulo = { excluir: 'Excluir negociação', contato: 'Registrar contato', ganhou: 'Venda concretizada', perdeu: 'Negociação perdida', remarcar: 'Remarcar', editar: 'Editar negociação', apoio: 'Pedir apoio ao gestor' }[modo] || n.titulo;
+  const titulo = { excluir: 'Excluir negociação', contato: 'Registrar contato', ganhou: 'Venda concretizada', perdeu: 'Negociação perdida', remarcar: 'Remarcar', editar: 'Editar negociação', veiculos: 'Veículos da negociação', apoio: 'Pedir apoio ao gestor' }[modo] || n.titulo;
 
   return (
     <Dialogo titulo={titulo} onFechar={fechar}>
@@ -44,6 +44,7 @@ export default function Detalhe({ id, onFechar, gravar, onNova }) {
       {modo === 'perdeu' && <FormPerdeu n={n} gravar={gravar} onFechar={() => setModo(null)} />}
       {modo === 'remarcar' && <FormInteracao n={n} gravar={gravar} remarcar onFechar={() => setModo(null)} />}
       {modo === 'editar' && <Editar n={n} gravar={gravar} onFechar={() => setModo(null)} />}
+      {modo === 'veiculos' && <EditarVeiculos n={n} gravar={gravar} onFechar={() => setModo(null)} />}
       {modo === 'apoio' && <Apoio n={n} gravar={gravar} onFechar={() => setModo(null)} />}
       {modo === 'excluir' && <Excluir n={n} nInteracoes={hist.length} onCancelar={() => setModo(null)} onExcluido={onFechar} />}
       {!modo && (
@@ -88,8 +89,10 @@ export default function Detalhe({ id, onFechar, gravar, onNova }) {
           <h2>Negociação</h2>
           <p className="meta">
             {totalVeiculos(n) ? `${totalVeiculos(n)} veículo(s): ${(n.veiculos || []).map((v) => `${v.descricao || 'veículo'}${Number(v.qtd) > 1 ? ` (${v.qtd})` : ''}`).join(', ')}` : 'Sem veículos anotados.'}
+            {totalVeiculos(n) ? ` · adesão ${reais(valorAdesao(n, adesaoPadrao(config?.metas)))}` : ''}
             {n.valor_mensal != null ? ` · ${reais(n.valor_mensal)}/mês` : ''}
           </p>
+          <button type="button" className="btn sec" onClick={() => setModo('veiculos')} data-testid="editar-veiculos">{totalVeiculos(n) ? 'Editar veículos' : '+ Veículos'}</button>
           {(n.cotacoes || []).map((c, i) => <ResumoCotacao key={c.url || i} c={c} hoje={hoje} />)}
           {n.status === 'aberta' && (
             <CotacaoLink onLida={(c) => {
@@ -170,6 +173,21 @@ function Editar({ n, gravar, onFechar }) {
       <label className="rot" htmlFor="ed-valor">Mensalidade total (R$)</label>
       <CampoNumero id="ed-valor" decimal min={0} vazio="nulo" valor={valor === '' ? null : valor} onChange={(n) => setValor(n ?? '')} />
       <div className="salvar-fixo"><button type="button" className="btn" onClick={salvar}>Salvar</button></div>
+    </div>
+  );
+}
+
+// Só os veículos (com a adesão de cada um), direto da tela da negociação.
+function EditarVeiculos({ n, gravar, onFechar }) {
+  const [veiculos, setVeiculos] = useState(n.veiculos || []);
+  const trava = useTrava();
+  const salvar = trava(async () => {
+    if (await gravar(opsEditar(n, { veiculos }), 'Veículos')) onFechar();
+  });
+  return (
+    <div className="nv-form">
+      <Veiculos valor={veiculos} onChange={setVeiculos} />
+      <div className="salvar-fixo"><button type="button" className="btn" onClick={salvar}>Salvar veículos</button></div>
     </div>
   );
 }

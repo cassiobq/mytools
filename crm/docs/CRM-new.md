@@ -53,3 +53,5 @@ Telas `crm/app/new/` (quadro, agenda, painel, diário, config, gestor); lógica 
 - Nova origem "Visita à empresa". Painel dos gestores = o mesmo painel + linha do tempo (contatos, anotações, despesas).
 - Ajustes (dez/2026): coluna "Esperado" com número exato = meta diária (mês ÷ 20) × dias úteis já concluídos (2 dias, 15 placas → 1,5);
   Projeção também exata; Meta e Feito inteiros. Conversões só do período. Período livre De/Até no painel (meta proporcional).
+- Card mostra a adesão prevista ("adesão R$ …"); o topo de cada coluna do quadro soma as adesões. "Editar veículos" direto na
+  negociação. Painel com botões HOJE / Mês atual / Datas….

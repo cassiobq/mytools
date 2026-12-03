@@ -4,6 +4,7 @@ import { tipo, totalVeiculos, ultimaCotacao, rotuloOrigem, rotuloEtapa, corDoCar
 import { formatarData, hojeISO } from '../../../lib/datas.js';
 import { reais } from '../../../lib/novo/painel.js';
 import { useNovo } from './Provider.js';
+import { valorAdesao, adesaoPadrao } from '../../../lib/novo/dashboard.js';
 
 export function descreverProximo(n) {
   if (!n.proximo_data) return null;
@@ -12,7 +13,7 @@ export function descreverProximo(n) {
 }
 
 export default function Card({ n, onAbrir, mostrarEtapa = false }) {
-  const { pessoasPorId, empresasPorId, interacoesDe, pendentes } = useNovo();
+  const { pessoasPorId, empresasPorId, interacoesDe, pendentes, config } = useNovo();
   const hoje = hojeISO();
   const pessoa = pessoasPorId.get(n.pessoa_ids?.[0]);
   const empresa = empresasPorId.get(n.empresa_id);
@@ -22,7 +23,8 @@ export default function Card({ n, onAbrir, mostrarEtapa = false }) {
   const ult = (interacoesDe.get(n.id) || []).find((i) => i.anotacao);
   const atrasado = n.status === 'aberta' && n.proximo_data && n.proximo_data < hoje;
   const sub = [pessoa && pessoa.nome !== n.titulo ? pessoa.nome : null, empresa?.cidade].filter(Boolean).join(' · ');
-  const linha3 = [nv ? `${nv} veíc.` : null, cot?.plano, valor != null ? `${reais(valor)}/mês` : null].filter(Boolean).join(' · ');
+  const adesao = nv ? valorAdesao(n, adesaoPadrao(config?.metas)) : 0;
+  const linha3 = [nv ? `${nv} veíc.` : null, adesao ? `adesão ${reais(adesao)}` : null, valor != null ? `${reais(valor)}/mês` : null].filter(Boolean).join(' · ');
   // Estilo iOS: sem pílulas coloridas; uma linha discreta de contexto e só o que pede ação em vermelho.
   const contexto = [n.contexto, n.origem !== 'pap' ? rotuloOrigem(n.origem) : null, mostrarEtapa ? rotuloEtapa(n.etapa) : null].filter(Boolean).join(' · ');
   const semProx = n.status === 'aberta' && !n.proximo_data;

@@ -9,6 +9,8 @@ import { mesDe, somarMeses, rotuloMes, diasEntre, isoDoInstante } from '../../li
 import { opsLevarAdiante } from '../../lib/novo/operacoes.js';
 import { blocosDe } from '../../lib/novo/agenda.js';
 import { hojeISO } from '../../lib/datas.js';
+import { valorAdesao, adesaoPadrao } from '../../lib/novo/dashboard.js';
+import { reais } from '../../lib/novo/painel.js';
 
 const FILTROS = [
   { valor: null, rotulo: 'Todos' },
@@ -24,6 +26,8 @@ const FILTROS = [
 
 export default function Quadro() {
   const { negs, interacoesDe, config, carregado, sb } = useNovo();
+  // Soma das adesões previstas (veículos × adesão) dos cards de uma coluna.
+  const somaAdesao = (cards) => cards.reduce((s, n) => s + valorAdesao(n, adesaoPadrao(config?.metas)), 0);
   const { abrirCard, gravar } = useUI();
   const hoje = hojeISO();
   const [mes, setMes] = useState(mesDe(hoje));
@@ -109,7 +113,7 @@ export default function Quadro() {
           const cards = doMes.filter((n) => (n.status === 'ganha' ? 'venda' : n.etapa) === e.valor).sort(ordenar);
           return (
             <section key={e.valor} className="nv-coluna" aria-label={e.rotulo}>
-              <h2>{e.rotulo} <span className="nv-cont">{cards.length}</span></h2>
+              <h2>{e.rotulo} <span className="nv-cont">{cards.length}{somaAdesao(cards) ? ` · ${reais(somaAdesao(cards))}` : ''}</span></h2>
               {cards.map((n) => <Card key={n.id} n={n} onAbrir={abrirCard} />)}
               {!cards.length && <p className="nv-vazio">—</p>}
             </section>

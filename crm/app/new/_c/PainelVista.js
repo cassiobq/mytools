@@ -219,7 +219,8 @@ function Quadro({ d }) {
 }
 
 // Escolha do período: setas trocam o mês inteiro; "Período" abre De/Até para um intervalo livre.
-export const rotuloPeriodo = ({ ini, fim }) => (ehMesInteiro(ini, fim) ? rotuloMes(ini) : `${formatarData(ini).slice(0, 5)} a ${formatarData(fim)}`);
+export const rotuloPeriodo = ({ ini, fim }, hoje) => (ini === fim ? (ini === hoje ? 'Hoje' : formatarData(ini))
+  : ehMesInteiro(ini, fim) ? rotuloMes(ini) : `${formatarData(ini).slice(0, 5)} a ${formatarData(fim)}`);
 export function SeletorPeriodo({ periodo, onChange, hoje, titulo = 'Painel' }) {
   const [aberto, setAberto] = useState(false);
   const [de, setDe] = useState(periodo.ini);
@@ -232,13 +233,13 @@ export function SeletorPeriodo({ periodo, onChange, hoje, titulo = 'Painel' }) {
     <div className="nv-periodo">
       <div className="nv-mes">
         <button type="button" className="menu-btn" onClick={() => irMes(somarMeses(mes, -1))} aria-label="Mês anterior">‹</button>
-        <h1 data-testid="titulo-periodo">{titulo} · {rotuloPeriodo(periodo)}</h1>
+        <h1 data-testid="titulo-periodo">{titulo} · {rotuloPeriodo(periodo, hoje)}</h1>
         <button type="button" className="menu-btn" onClick={() => irMes(inteiro ? somarMeses(mes, 1) : mes)} aria-label="Próximo mês" disabled={inteiro && mes >= mesDe(hoje)}>›</button>
       </div>
-      <div className="nv-periodo-acoes">
-        <button type="button" className="nv-linkbtn" onClick={() => { setDe(periodo.ini); setAte(periodo.fim); setAberto((x) => !x); }} data-testid="abrir-periodo">
-          {aberto ? 'Fechar' : 'Escolher período (datas)'}</button>
-        {!inteiro && <button type="button" className="nv-linkbtn" onClick={() => irMes(mesDe(hoje))}>Voltar ao mês atual</button>}
+      <div className="nv-viz-filtro nv-periodo-chips" role="group" aria-label="Período">
+        <button type="button" className="opcao" aria-pressed={periodo.ini === hoje && periodo.fim === hoje} onClick={() => { onChange({ ini: hoje, fim: hoje }); setAberto(false); }} data-testid="periodo-hoje">HOJE</button>
+        <button type="button" className="opcao" aria-pressed={inteiro && mes === mesDe(hoje)} onClick={() => irMes(mesDe(hoje))} data-testid="periodo-mes">Mês atual</button>
+        <button type="button" className="opcao" aria-pressed={aberto} onClick={() => { setDe(periodo.ini); setAte(periodo.fim); setAberto((x) => !x); }} data-testid="abrir-periodo">Datas…</button>
       </div>
       {aberto && (
         <div className="nv-viz nv-periodo-form">

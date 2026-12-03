@@ -81,7 +81,9 @@ async function escolher(raiz, grupo, nome) {
   ok('nova negociação salva no banco (pessoa, card e interação)');
   const col = page.getByRole('region', { name: 'Diagnóstico' });
   await col.getByText(nome).waitFor();
-  ok('card aparece na coluna Diagnóstico');
+  await col.getByTestId('card').filter({ hasText: nome }).filter({ hasText: /adesão R\$\s?550/ }).waitFor();
+  assert.match(await col.locator('h2').textContent(), /R\$/, 'soma das adesões no topo da coluna');
+  ok('card aparece na coluna Diagnóstico, com a adesão prevista e a soma na coluna');
 
   // 2b) Editar a anotação e formalizar (sem a chave do Gemini, usa a limpeza simples).
   await col.getByText(nome).click();
@@ -100,6 +102,15 @@ async function escolher(raiz, grupo, nome) {
   assert.equal(iEd.anotacao_bruta, 'Quer cotação do Onix, usa para trabalhar.');
   assert.ok(iEd.editada_em);
   ok(`anotação editada e formalizada ("${formal}"), original guardada`);
+  await detA.getByTestId('editar-veiculos').click();
+  const dv = page.getByRole('dialog', { name: 'Veículos da negociação' });
+  await dv.getByLabel('Quantidade').fill('2');
+  await dv.getByLabel('Quantidade').blur();
+  await dv.getByRole('button', { name: 'Salvar veículos' }).click();
+  await esperarSalvo(page, 'Veículos');
+  const [nV] = await rest(s, `negociacoes?id=eq.${n1.id}&select=veiculos`);
+  assert.equal(Number(nV.veiculos[0].qtd), 2); assert.equal(Number(nV.veiculos[0].adesao), 550);
+  ok('editar veículos direto da negociação (quantidade 2, adesão mantida)');
   await page.keyboard.press('Escape');
 
   // 3) Abrir o card e registrar contato: chegou à cotação, retorno no mês que vem → card vai para o próximo mês.
@@ -225,7 +236,9 @@ async function escolher(raiz, grupo, nome) {
   await page.getByTestId('periodo-ate').fill(hojeBr);
   await page.getByRole('button', { name: 'Ver este período' }).click();
   await page.getByTestId('titulo-periodo').filter({ hasText: /\d a \d/ }).waitFor();
-  await page.getByRole('button', { name: 'Voltar ao mês atual' }).click();
+  await page.getByTestId('periodo-hoje').click();
+  await page.getByTestId('titulo-periodo').filter({ hasText: /Hoje/ }).waitFor();
+  await page.getByTestId('periodo-mes').click();
   await page.getByTestId('titulo-periodo').filter({ hasText: /Dezembro|Janeiro|Fevereiro|Março|Abril|Maio|Junho|Julho|Agosto|Setembro|Outubro|Novembro/ }).waitFor();
   ok(`painel: velocímetro (filtro por etapa), funil, conversões, fontes, quadro geral, período por datas e IA ("${ia.slice(0, 80)}…")`);
 
