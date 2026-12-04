@@ -126,7 +126,7 @@ export function FormNova({ onFechar, gravar, base = {} }) {
       <Veiculos valor={veiculos} onChange={setVeiculos} />
       <Anotacao id="nv-anot" valor={anotacao} onChange={setAnotacao} bruta={bruta} onBruta={setBruta} />
       <Proximo valor={proximo} onChange={setProximo} dias={dias} />
-      <div className="salvar-fixo"><button type="button" className="btn" disabled={!valido || ocupado} onClick={salvar}>Salvar negociação</button></div>
+      <div className="salvar-fixo"><button type="button" className="btn" disabled={!valido || ocupado || trava.ocupado} onClick={salvar}>{ocupado || trava.ocupado ? 'Salvando…' : 'Salvar negociação'}</button></div>
     </div>
   );
 }
@@ -164,7 +164,7 @@ export function FormInteracao({ n, onFechar, gravar, remarcar = false }) {
       </fieldset>
       <Anotacao rotulo={remarcar ? 'Motivo (opcional)' : 'Anotação'} id="nv-anot2" valor={anotacao} onChange={setAnotacao} bruta={bruta} onBruta={setBruta} privada={privada} onPrivada={setPrivada} />
       <Proximo valor={proximo} onChange={setProximo} dias={dias} />
-      <div className="salvar-fixo"><button type="button" className="btn" disabled={!proximoValido(proximo) || ocupado} onClick={salvar}>{remarcar ? 'Salvar remarcação' : 'Salvar contato'}</button></div>
+      <div className="salvar-fixo"><button type="button" className="btn" disabled={!proximoValido(proximo) || ocupado || trava.ocupado} onClick={salvar}>{ocupado || trava.ocupado ? 'Salvando…' : remarcar ? 'Salvar remarcação' : 'Salvar contato'}</button></div>
     </div>
   );
 }
@@ -187,7 +187,7 @@ export function FormGanhou({ n, onFechar, gravar }) {
       <CampoNumero id="nv-valor" decimal min={0} vazio="nulo" valor={valor === '' ? null : valor} onChange={(n) => setValor(n ?? '')} />
       <Anotacao id="nv-anot3" valor={anotacao} onChange={setAnotacao} bruta={bruta} onBruta={setBruta} />
       <p className="meta">{totalVeiculos({ veiculos })} veículo(s)</p>
-      <div className="salvar-fixo"><button type="button" className="btn" onClick={salvar}>Confirmar venda</button></div>
+      <div className="salvar-fixo"><button type="button" className="btn" disabled={trava.ocupado} onClick={salvar}>{trava.ocupado ? 'Salvando…' : 'Confirmar venda'}</button></div>
     </div>
   );
 }
@@ -222,7 +222,11 @@ export function FormPerdeu({ n, onFechar, gravar }) {
     if (retomar && navigator.onLine) {
       // Texto melhor pela IA (Gemini), se a chave estiver configurada; sem ela, fica o resumo simples.
       try {
-        const { data } = await sb.functions.invoke('resumo', { body: { negociacao_id: n.id, motivo: motivoFinal, anotacao } });
+        // No máximo 8 s: se a IA demorar, fica o resumo simples e a perda é salva na hora.
+        const { data } = await Promise.race([
+          sb.functions.invoke('resumo', { body: { negociacao_id: n.id, motivo: motivoFinal, anotacao } }),
+          new Promise((ok) => setTimeout(() => ok({ data: null }), 8000)),
+        ]);
         if (data?.resumo) resumo = data.resumo;
       } catch { /* fica o simples */ }
     }
@@ -251,7 +255,7 @@ export function FormPerdeu({ n, onFechar, gravar }) {
       </label>
       {retomar && <p className="dica ok">Um card novo nasce em {rotuloMes(retomar)}, na etapa {ETAPAS.find((e) => e.valor === n.etapa)?.rotulo}, com o resumo desta negociação.</p>}
       </>)}
-      <div className="salvar-fixo"><button type="button" className="btn perigo" disabled={!motivo} onClick={salvar}>Marcar como perdida</button></div>
+      <div className="salvar-fixo"><button type="button" className="btn perigo" disabled={!motivo || trava.ocupado} onClick={salvar}>{trava.ocupado ? (retomar ? 'Salvando e preparando o card novo…' : 'Salvando…') : 'Marcar como perdida'}</button></div>
     </div>
   );
 }

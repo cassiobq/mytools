@@ -172,7 +172,7 @@ function Editar({ n, gravar, onFechar }) {
       <Veiculos valor={veiculos} onChange={setVeiculos} />
       <label className="rot" htmlFor="ed-valor">Mensalidade total (R$)</label>
       <CampoNumero id="ed-valor" decimal min={0} vazio="nulo" valor={valor === '' ? null : valor} onChange={(n) => setValor(n ?? '')} />
-      <div className="salvar-fixo"><button type="button" className="btn" onClick={salvar}>Salvar</button></div>
+      <div className="salvar-fixo"><button type="button" className="btn" disabled={trava.ocupado} onClick={salvar}>{trava.ocupado ? 'Salvando…' : 'Salvar'}</button></div>
     </div>
   );
 }
@@ -187,7 +187,7 @@ function EditarVeiculos({ n, gravar, onFechar }) {
   return (
     <div className="nv-form">
       <Veiculos valor={veiculos} onChange={setVeiculos} />
-      <div className="salvar-fixo"><button type="button" className="btn" onClick={salvar}>Salvar veículos</button></div>
+      <div className="salvar-fixo"><button type="button" className="btn" disabled={trava.ocupado} onClick={salvar}>{trava.ocupado ? 'Salvando…' : 'Salvar veículos'}</button></div>
     </div>
   );
 }

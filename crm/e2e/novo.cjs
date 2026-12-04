@@ -147,6 +147,9 @@ async function escolher(raiz, grupo, nome) {
   await pd.getByRole('button', { name: '3 meses' }).click();
   const aviso = new Promise((ok1) => page.once('dialog', (d) => { ok1(d.message()); d.dismiss(); }));
   await pd.getByRole('button', { name: 'Marcar como perdida' }).click();
+  // Enquanto salva, o botão fica apagado e mostra que está trabalhando.
+  const ocupado = await pd.getByRole('button', { name: /Salvando/ }).waitFor({ timeout: 3000 }).then(() => pd.getByRole('button', { name: /Salvando/ }).isDisabled()).catch(() => null);
+  assert.notEqual(ocupado, false, 'botão "Salvando…" fica desabilitado');
   await esperarSalvo(page, 'Negociação perdida');
   assert.match(await aviso, /Card novo criado em .+ Quer ver agora\?/, 'avisa onde nasceu o card novo');
   const [n3] = await rest(s, `negociacoes?id=eq.${n1.id}&select=*`);
