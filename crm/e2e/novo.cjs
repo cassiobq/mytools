@@ -116,8 +116,8 @@ async function escolher(raiz, grupo, nome) {
   // 3) Abrir o card e registrar contato: chegou à cotação, retorno no mês que vem → card vai para o próximo mês.
   await col.getByText(nome).click();
   const det = page.getByRole('dialog', { name: nome });
-  await det.getByRole('button', { name: 'Registrar contato' }).click();
-  const rc = page.getByRole('dialog', { name: 'Registrar contato' });
+  await det.getByRole('button', { name: 'Registrar contato / avançar' }).click();
+  const rc = page.getByRole('dialog', { name: 'Registrar contato / avançar' });
   await escolher(rc, 'Etapa alcançada', 'Cotação');
   await rc.locator('#nv-anot2').fill('Mandei a cotação, vai ver com a esposa.');
   const ontem = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return iso(d); })();
@@ -294,11 +294,11 @@ async function escolher(raiz, grupo, nome) {
   for (const t of ['velocimetro', 'funil-metas', 'conversoes', 'fontes', 'dre', 'resumo-periodo', 'analise-gestor']) await pg.getByTestId(t).waitFor();
   assert.equal(await pg.getByTestId('analise-ia').count(), 0, 'gestor não gera análise, só lê');
   const swot = await pg.getByTestId('analise-gestor').textContent();
-  assert.ok(/Forças|não gerou/.test(swot), `análise do dia no painel do gestor: ${swot.slice(0, 80)}`);
+  assert.ok(swot.length > 80 || /não gerou/.test(swot), `leitura do gestor no painel dos gestores: ${swot.slice(0, 80)}`);
   assert.ok((await pg.getByTestId('resumo-captacao').textContent()).includes(nome2), 'resumo do gestor cita o cliente captado');
   assert.equal(await pg.getByText('64 90000-0000').count(), 0, 'telefone não aparece para o gestor');
   await foto(pg, '07-gestor');
-  ok(`painel dos gestores: mesmo painel + resumo do período + análise do dia (${/Forças/.test(swot) ? 'SWOT gerada' : 'ainda sem análise'}), sem telefone`);
+  ok(`painel dos gestores: mesmo painel + resumo do período + leitura do gestor (${swot.length > 80 ? 'gerada' : 'ainda sem leitura'}), sem telefone`);
   await pg.goto(`${CRM_URL}/new/gestor/?t=token-invalido-000000000000000`);
   await pg.getByText(/Link inválido/).waitFor({ timeout: 20000 });
   ok('token inválido não mostra nada');

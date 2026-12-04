@@ -50,8 +50,9 @@ Telas `crm/app/new/` (quadro, agenda, painel, diário, config, gestor); lógica 
 - Análise da IA (Gemini) no fim do seu painel: volume de atividade e gargalos; gerada 1×/dia, botão Atualizar. Não vai para os gestores.
 - Quadro geral (antes "DRE"): adesões dos veículos vendidos − despesas do diário; projeção se bater a meta e no ritmo atual; perspectiva das abertas do Diagnóstico em diante.
 - Cada veículo tem "Adesão (R$)", padrão R$ 400 (editável em Ajustes), já preenchida e editável na negociação.
-- Nova origem "Visita à empresa". Painel dos gestores = o mesmo painel + "Resumo do período" em texto (captados PF/PJ e canais, avanços, vendas, perdas, na mesa, despesas) + análise SWOT do dia (IA, gerada no aparelho do consultor, só leitura para os gestores). A linha do tempo saiu (pedido do usuário, dez/2026).
+- Nova origem "Visita à empresa". Painel dos gestores = o mesmo painel + "Resumo do período" em texto (captados PF/PJ e canais, avanços, vendas, perdas, na mesa, despesas) + "Leitura do gestor" (IA lê negociações e anotações do período, anônimas, e escreve como um gestor: perfis dos leads, diferenças entre canais PF/PJ, tendências e uma sugestão leve — exceção pedida pelo usuário à regra de não sugerir; a do mês atual aparece para os gestores, só leitura). A SWOT saiu. A linha do tempo saiu (pedido do usuário, dez/2026).
 - Ajustes (dez/2026): coluna "Esperado" com número exato = meta diária (mês ÷ 20) × dias úteis já concluídos (2 dias, 15 placas → 1,5);
   Projeção também exata; Meta e Feito inteiros. Conversões só do período. Período livre De/Até no painel (meta proporcional).
 - Card mostra a adesão prevista ("adesão R$ …"); o topo de cada coluna do quadro soma as adesões. "Editar veículos" direto na
   negociação. Painel com botões HOJE / Mês atual / Datas….
+- Mover o card de etapa: "Registrar contato / avançar" → "Até onde chegou" (todas as etapas visíveis, sem rolar para o lado).

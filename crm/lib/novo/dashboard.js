@@ -244,39 +244,3 @@ export function resumoDoPeriodo({ negs, interacoes, diario = [], padrao = ADESAO
     apoio: negs.filter((n) => n.apoio && n.status === 'aberta').map((n) => ({ id: n.id, titulo: n.titulo, etapa: n.etapa, apoio: n.apoio })),
   };
 }
-
-// Números (sem nomes, sem telefones) para a análise SWOT da IA: o foco é o DIA de hoje; o mês entra só como panorama.
-export function fatosDoDia({ negs, interacoes, diario = [], metas = {}, padrao = ADESAO_PADRAO, hoje, dias }) {
-  const r1 = (x) => (x == null ? null : Math.round(x * 100) / 100);
-  const pct = (x) => (x == null ? null : Math.round(x * 100));
-  const unidade = (e) => (e === 'venda' ? 'placas (veículos vendidos)' : 'negociações (cards), não placas');
-  const funilDia = funilMetas({ negs, interacoes, metas, ini: hoje, fim: hoje, hoje, dias });
-  const dDia = quadroGeral({ negs, diario, metas, padrao, ini: hoje, fim: hoje, hoje, dias });
-  const r = resumoDoPeriodo({ negs, interacoes, diario, padrao, ini: hoje, fim: hoje, funil: funilDia, d: dDia });
-  const mes = periodoDoMes(mesDe(hoje));
-  const funilMes = funilMetas({ negs, interacoes, metas, ini: mes.ini, fim: mes.fim, hoje, dias });
-  const dMes = quadroGeral({ negs, diario, metas, padrao, ini: mes.ini, fim: mes.fim, hoje, dias });
-  const conv = conversoes(negs, interacoes, mes.ini, mes.fim, metasDoMes(metas, mes.ini));
-  const obj = (pares) => Object.fromEntries(pares);
-  return {
-    hoje: {
-      data: hoje, dia_util: ehDiaUtil(hoje, dias),
-      etapas: funilDia.map((l) => ({ etapa: l.rotulo, unidade: unidade(l.etapa), meta_do_dia: r1(l.esperado), feito: l.feito })),
-      contatos_registrados: r.contatos,
-      captacoes_por_canal: obj(r.porOrigem),
-      captacoes_por_tipo_de_cliente: obj(r.porContexto),
-      vendas: { negociacoes: r.vendas.negociacoes, placas: r.vendas.placas, adesao_reais: Math.round(r.vendas.adesao) },
-      perdidas: { total: r.perdidas.total, motivos: obj(r.perdidas.motivos) },
-      retomadas_agendadas: r.retomadas,
-      despesas_reais: Math.round(r.despesas.total),
-      pedidos_de_apoio_abertos: r.apoio.length,
-    },
-    panorama_do_mes: {
-      de: mes.ini, ate: mes.fim, dias_uteis_passados_pct: pct(dMes.fracao),
-      etapas: funilMes.map((l) => ({ etapa: l.rotulo, unidade: unidade(l.etapa), meta: l.meta, feito: l.feito, esperado_ate_ontem: r1(l.esperado), projecao: r1(l.projecao) })),
-      gargalo_conversao: conv.gargalo ? `${conv.gargalo.rotulo}: real ${pct(conv.gargalo.real)}% × alvo ${pct(conv.gargalo.alvo)}%` : null,
-      resultado_reais: Math.round(dMes.resultado), resultado_projetado_no_ritmo_reais: dMes.noRitmo && Math.round(dMes.noRitmo.resultado),
-      em_negociacao_reais: Math.round(dMes.perspectiva.valor),
-    },
-  };
-}

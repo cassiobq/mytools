@@ -35,7 +35,7 @@ export default function Detalhe({ id, onFechar, gravar, onNova }) {
   const hist = interacoesDe.get(n.id) || [];
   const comp = compromissoDe(n, pessoas);
   const fechar = () => (modo ? setModo(null) : onFechar());
-  const titulo = { excluir: 'Excluir negociação', contato: 'Registrar contato', ganhou: 'Venda concretizada', perdeu: 'Negociação perdida', remarcar: 'Remarcar', editar: 'Editar negociação', veiculos: 'Veículos da negociação', apoio: 'Pedir apoio ao gestor' }[modo] || n.titulo;
+  const titulo = { excluir: 'Excluir negociação', contato: 'Registrar contato / avançar', ganhou: 'Venda concretizada', perdeu: 'Negociação perdida', remarcar: 'Remarcar', editar: 'Editar negociação', veiculos: 'Veículos da negociação', apoio: 'Pedir apoio ao gestor' }[modo] || n.titulo;
 
   return (
     <Dialogo titulo={titulo} onFechar={fechar}>
@@ -73,7 +73,7 @@ export default function Detalhe({ id, onFechar, gravar, onNova }) {
 
           {n.status === 'aberta' && (
             <div className="acoes">
-              <button type="button" className="btn" onClick={() => setModo('contato')}>Registrar contato</button>
+              <button type="button" className="btn" onClick={() => setModo('contato')}>Registrar contato / avançar</button>
               <button type="button" className="btn sec" onClick={() => setModo('remarcar')}>Remarcar</button>
               {n.etapa === 'vistoria' && <button type="button" className="btn" onClick={() => setModo('ganhou')}>✓ Vistoria ok: venda</button>}
               <button type="button" className="btn sec" onClick={() => gravar(opsLevarAdiante(n, somarMeses(n.mes, 1), dias), 'Card levado para o mês seguinte')}>Levar p/ {rotuloMes(somarMeses(n.mes, 1)).split(' ')[0]}</button>

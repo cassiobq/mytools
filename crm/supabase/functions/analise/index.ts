@@ -1,5 +1,7 @@
-// Edge Function "analise": SWOT da produtividade do dia (Gemini), lida pelos gestores. Recebe só números (sem nomes,
-// sem telefones) do dia e um panorama do mês, calculados no app. Sem a chave GEMINI_API_KEY devolve analise: null. Exige login (verify_jwt).
+// Edge Function "analise": "Leitura do gestor" (Gemini). Recebe as negociações do período já ANÔNIMAS (Lead 1, Lead 2…,
+// sem telefones, placas ou documentos), com as anotações ditadas e as contas por perfil, e devolve um retorno em texto
+// corrido, como um gestor que leu negociação por negociação. Sem a chave GEMINI_API_KEY devolve analise: null.
+// Exige login (verify_jwt).
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -8,28 +10,27 @@ const CORS = {
 const json = (corpo: unknown, status = 200) =>
   new Response(JSON.stringify(corpo), { status, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' } });
 
-const SISTEMA = `Você escreve, em português do Brasil, uma análise SWOT curta da PRODUTIVIDADE DO DIA de um consultor de proteção veicular
-(associação de socorro mútuo, não seguradora) que vende porta a porta para empresas e pessoas. Quem lê são os gestores dele.
-Receba os números (JSON): "hoje" (o foco) e "panorama_do_mes" (só contexto). Responda exatamente neste formato, em texto simples:
+const SISTEMA = `Você é um gestor comercial experiente de uma associação de proteção veicular (socorro mútuo; não é seguradora).
+Você está lendo o CRM de um consultor que vende de duas formas principais: PAP (aborda pessoas na rua) e visita a empresas.
+Você recebe (JSON) as negociações do período, anônimas (Lead 1, Lead 2…), cada uma com tipo de cliente (PF/PJ), canal,
+até onde chegou, situação (em aberto, venda ou perdida com motivo), veículos (uso de trabalho ou pessoal), proteção atual
+da empresa (quando houver) e o histórico de anotações ditadas pelo consultor; e "por_perfil", com as contas por tipo de
+cliente × canal (quantos entraram e quantos chegaram a cada etapa).
 
-Forças
-• (1 ou 2 itens)
-Fraquezas
-• (1 ou 2 itens)
-Oportunidades
-• (1 ou 2 itens)
-Ameaças
-• (1 ou 2 itens)
-Mês: (uma única frase com o panorama do mês: feito × esperado na venda e o gargalo, se houver)
+Escreva um retorno ao consultor, em português do Brasil, falando com ele por "você", como o gestor dele que leu
+negociação por negociação e histórico por histórico. Texto corrido, 3 a 5 parágrafos curtos, sem títulos, sem listas,
+sem markdown. Aborde:
+1) Os perfis de leads que ele está visitando e o que se repete nas conversas: objeções, proteção atual (tem ou não,
+   com quem, satisfação), frota de trabalho × veículos pessoais, ramo das empresas quando aparecer.
+2) As diferenças entre os perfis e canais (por exemplo, empresas × pessoas físicas: facilidade de abordar, ritmo de
+   decisão, chegada à cotação), sempre apoiadas nas contas de "por_perfil".
+3) As tendências que aparecem no período.
+4) Termine com uma sugestão leve, tirada dessas tendências: onde vale pôr mais esforço ou o que observar.
 
-Regras:
-- Foque no dia: volume de atividade (contatos, captações, abordagens, diagnósticos, cotações) contra a meta do dia, canais de captação,
-  PF × PJ, vendas, perdas e seus motivos, despesas, pedidos de apoio.
-- Respeite a unidade de cada número: em todas as etapas a meta é de negociações (cards); só "Venda concretizada" é em placas.
-- Use só os números fornecidos, não invente; arredonde; frases curtas. Sem markdown (nada de ** ou #).
-- Não ensine técnica de venda, não sugira roteiros ou argumentos. Oportunidades e ameaças vêm do que os números mostram
-  (ex.: "Visita à empresa: 1 entrada e 1 cotação"; "2 perdas por preço").
-- Dia não útil ou sem atividade: diga isso em Fraquezas e não tire conclusões fortes.`;
+Regras: use só o que está nos dados e nas anotações; ao citar um padrão, dê a proporção aproximada ("em 5 das 9 visitas…").
+Não invente seguradoras, números, objeções ou ramos. Não escreva roteiros, falas prontas nem argumentos de venda. Cite
+"Lead N" só como exemplo raro. Se houver pouco material (poucas negociações ou anotações curtas), diga isso em uma frase e
+seja breve. Vocabulário: associado, proteção veicular, adesão, mensalidade; "seguradora" só para a concorrência.`;
 
 // Modelos do Gemini, em ordem de preferência (os "lite" são rápidos e bastam para reescrever texto). Se um estiver
 // sobrecarregado (503), sem cota (429), fora do ar (404) ou demorar, tenta o próximo. GEMINI_MODELO, se definido, vem
@@ -43,10 +44,10 @@ async function gerar(chave: string, corpo: Record<string, unknown>): Promise<{ t
   const inicio = Date.now();
   let motivo = 'nenhum modelo respondeu';
   for (const modelo of lista) {
-    if (Date.now() - inicio > 40000) break;
+    if (Date.now() - inicio > 70000) break;
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`;
     const enviar = (b: unknown) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': chave },
-      body: JSON.stringify(b), signal: AbortSignal.timeout(15000) });
+      body: JSON.stringify(b), signal: AbortSignal.timeout(30000) });
     try {
       // Pouco raciocínio (mais rápido); se o modelo não aceitar o parâmetro (400), vai sem.
       let r = await enviar({ ...corpo, generationConfig: { ...(corpo.generationConfig as object || {}), thinkingConfig: { thinkingLevel: 'low' } } });
@@ -69,15 +70,15 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ erro: 'Use POST.' }, 405);
   const chave = Deno.env.get('GEMINI_API_KEY');
   if (!chave) return json({ analise: null, motivo: 'sem GEMINI_API_KEY' });
-  let corpo: { fatos?: unknown };
+  let corpo: { material?: unknown };
   try { corpo = await req.json(); } catch { return json({ erro: 'Corpo inválido.' }, 400); }
-  const texto = JSON.stringify(corpo?.fatos ?? null);
-  if (!corpo?.fatos || texto.length > 20000) return json({ erro: 'Fatos ausentes ou grandes demais.' }, 400);
+  const texto = JSON.stringify(corpo?.material ?? null);
+  if (!corpo?.material || texto.length > 150000) return json({ erro: 'Material ausente ou grande demais.' }, 400);
   try {
     const g = await gerar(chave, {
       systemInstruction: { parts: [{ text: SISTEMA }] },
-      contents: [{ role: 'user', parts: [{ text: `Números do dia e panorama do mês (JSON):\n${texto}` }] }],
-      generationConfig: { temperature: 0.2, maxOutputTokens: 4096 },
+      contents: [{ role: 'user', parts: [{ text: `Negociações do período (JSON):\n${texto}` }] }],
+      generationConfig: { temperature: 0.3, maxOutputTokens: 4096 },
     });
     return json({ analise: g.texto, modelo: g.modelo, motivo: g.motivo });
   } catch (e) {

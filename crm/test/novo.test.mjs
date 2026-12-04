@@ -294,8 +294,9 @@ test('próximo dia útil; card sem próximo passo é pendência; remarcar não m
 });
 
 // ---- Painel (dez/2026) ----
-import { valorAdesao, adesaoPadrao, chegadas, feitoNoPeriodo, metasDoVelocimetro, funilMetas, conversoes, fontes, quadroGeral, chanceDeVenda, fatosDoDia, resumoDoPeriodo, metaNoPeriodo, diasUteisEntre, somaPrevista } from '../lib/novo/dashboard.js';
+import { valorAdesao, adesaoPadrao, chegadas, feitoNoPeriodo, metasDoVelocimetro, funilMetas, conversoes, fontes, quadroGeral, chanceDeVenda, resumoDoPeriodo, metaNoPeriodo, diasUteisEntre, somaPrevista } from '../lib/novo/dashboard.js';
 import { taxasDe as taxasDeP } from '../lib/novo/metas.js';
+import { anonimizar, materialLeitura, porPerfil } from '../lib/novo/leitura.js';
 
 const N = (id, x) => ({ id, origem: 'pap', etapa: 'captacao', status: 'aberta', mes: '2026-12-01', criado_em: '2026-12-01T12:00:00Z', veiculos: [], ...x });
 const I = (negociacao_id, data, etapa, resultado = 'avancou') => ({ negociacao_id, data, etapa, resultado });
@@ -429,11 +430,33 @@ test('painel: resumo do período (captados PF/PJ e canal, vendas, perdas, despes
   assert.deepEqual(r.perdidas, { total: 1, motivos: [['Preço', 1]] });
   assert.equal(r.retomadas, 1);
   assert.equal(r.despesas.total, 30);
-  const fx = fatosDoDia({ negs, interacoes: ints, diario, metas: METAS, padrao: 400, hoje, dias: UTEIS });
-  assert.equal(fx.hoje.vendas.placas, 2);
-  assert.equal(fx.hoje.etapas.find((e) => e.etapa === 'Venda concretizada' || e.unidade.startsWith('placas')).meta_do_dia, 0.75);
-  assert.ok(fx.hoje.etapas[0].unidade.includes('não placas'));
-  assert.ok(fx.panorama_do_mes.etapas.length > 0);
-  const json = JSON.stringify(fx);
-  assert.ok(!json.includes('Empresa') && !json.includes('Fulano') && !json.includes('titulo'));
+});
+
+test('leitura do gestor: material anônimo (nomes, telefone, placa), sem anotação privada, contas por perfil', () => {
+  assert.equal(anonimizar('Falei com Maria Souza (64) 99999-1234, placa ABC1D23, maria@x.com', [['Maria Souza', 'Lead 1'], ['Maria', 'Lead 1'], ['Souza', 'Lead 1']]),
+    'Falei com Lead 1 [telefone], placa [placa], [e-mail]');
+  const negs = [
+    N('a', { titulo: 'Transportes Alfa', contexto: 'PJ', origem: 'visita', empresa_id: 'e1', criado_em: '2026-12-02T13:00:00Z', etapa: 'cotacao',
+      veiculos: [{ tipo: 'empresa', qtd: 3, descricao: 'Strada' }] }),
+    N('b', { titulo: 'Joao', contexto: 'PF', origem: 'pap', pessoa_ids: ['p1'], criado_em: '2026-12-03T13:00:00Z', status: 'perdida', motivo_perda: 'Preço' }),
+    N('velho', { criado_em: '2026-10-01T13:00:00Z' }),
+  ];
+  const ints = [
+    I('a', '2026-12-02T13:00:00Z', 'captacao', 'criada'),
+    { ...I('a', '2026-12-03T13:00:00Z', 'cotacao'), anotacao: 'Dono da Transportes Alfa acha o seguro caro; Joao indicou' },
+    { ...I('b', '2026-12-03T14:00:00Z', 'abordagem'), anotacao: 'segredo meu', privada: true },
+  ];
+  const m = materialLeitura({ negs, interacoes: ints, ini: '2026-12-01', fim: '2026-12-31',
+    pessoasPorId: new Map([['p1', { nome: 'Joao Pereira' }]]),
+    empresasPorId: new Map([['e1', { nome: 'Transportes Alfa', situacao: { veiculos: 3, segurados: 1, seguradora: 'Porto' } }]]) });
+  assert.equal(m.negociacoes.length, 2, 'só o que entrou ou teve contato no período');
+  const json = JSON.stringify(m);
+  assert.ok(!json.includes('Transportes Alfa') && !json.includes('Joao') && !json.includes('segredo'), json);
+  const a = m.negociacoes.find((x) => x.cliente === 'PJ');
+  assert.equal(a.chegou_ate, 'Cotação');
+  assert.equal(a.protecao_atual.seguradora, 'Porto');
+  assert.deepEqual(a.veiculos, [{ uso: 'trabalho', qtd: 3, modelo: 'Strada' }]);
+  assert.match(a.historico.at(-1).anotacao, /Dono da Lead \d acha o seguro caro; Lead \d indicou/);
+  const p = porPerfil(negs, ints, '2026-12-01', '2026-12-31');
+  assert.deepEqual(p.map((x) => [x.perfil, x.entraram, x.cotacao, x.perdidas]).sort(), [['PF · PAP', 1, 0, 1], ['PJ · Visita à empresa', 1, 1, 0]]);
 });

@@ -18,15 +18,15 @@ import CampoNumero from '../../CampoNumero.js';
 const etapasOpcoes = ETAPAS.map((e) => ({ valor: e.valor, rotulo: e.rotulo }));
 
 // Até onde a conversa chegou (no fechamento no ato, pode ir de Captação a Vistoria de uma vez).
-function AteOnde({ valor, onChange, minimo }) {
+// Etapas todas visíveis (quebram linha no celular, sem rolar para o lado).
+function AteOnde({ valor, onChange, minimo, dica }) {
   const idxMin = ETAPAS.findIndex((e) => e.valor === minimo);
   return (
     <>
       <label className="rot">Até onde chegou</label>
-      <div className="nv-rolagem-pai">
-        <Escolha chips desmarcavel={false} rotulo="Etapa alcançada" valor={valor} onChange={onChange}
-          opcoes={etapasOpcoes.filter((_, i) => i >= Math.max(0, idxMin) && i < ETAPAS.length - 1)} />
-      </div>
+      {dica && <p className="meta" style={{ margin: '0 0 6px' }}>{dica}</p>}
+      <Escolha chips desmarcavel={false} rotulo="Etapa alcançada" valor={valor} onChange={onChange}
+        opcoes={etapasOpcoes.filter((_, i) => i >= Math.max(0, idxMin) && i < ETAPAS.length - 1)} />
     </>
   );
 }
@@ -160,7 +160,8 @@ export function FormInteracao({ n, onFechar, gravar, remarcar = false }) {
       {remarcar && <p className="meta">Remarcar = nada aconteceu: a etapa não muda e não conta como contato.</p>}
       {!remarcar && <DataContato dia={dia} hora={hora} onDia={setDia} onHora={setHora} />}
       <fieldset className="nv-fieldset" disabled={remarcar}>
-        <AteOnde valor={remarcar ? n.etapa : etapa} onChange={setEtapa} minimo={n.etapa} />
+        <AteOnde valor={remarcar ? n.etapa : etapa} onChange={setEtapa} minimo={n.etapa}
+          dica={remarcar ? null : 'Toque na etapa a que a negociação chegou. O card muda de coluna ao salvar.'} />
       </fieldset>
       <Anotacao rotulo={remarcar ? 'Motivo (opcional)' : 'Anotação'} id="nv-anot2" valor={anotacao} onChange={setAnotacao} bruta={bruta} onBruta={setBruta} privada={privada} onPrivada={setPrivada} />
       <Proximo valor={proximo} onChange={setProximo} dias={dias} />

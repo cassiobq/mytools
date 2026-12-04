@@ -1,16 +1,18 @@
 'use client';
 // Painel (o seu e o dos gestores), sobre um período [ini, fim] (o mês, por padrão, ou datas livres): velocímetro por
 // etapa (com semana = mês ÷ 4 e hoje = semana ÷ 5), funil (meta, feito, esperado, projeção), conversões alvo × real,
-// fontes de captação, quadro geral (adesões, despesas, projeções), resumo do período em texto e a análise SWOT do dia
-// (IA): gerada no seu aparelho, guardada no banco e mostrada também aos gestores.
+// fontes de captação, quadro geral (adesões, despesas, projeções), resumo do período em texto e a "Leitura do gestor"
+// (IA lê as negociações e anotações do período, anônimas): gerada no seu aparelho; a do mês atual vai para o banco e
+// aparece também no painel dos gestores.
 // As contas ficam em lib/novo/dashboard.js.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { reais, despesa, DESPESAS } from '../../../lib/novo/painel.js';
 import { metasPorEtapa, metasDoMes } from '../../../lib/novo/metas.js';
 import { ETAPAS, rotuloEtapa } from '../../../lib/novo/funil.js';
 import { mesDe, isoDoInstante, somarMeses, rotuloMes } from '../../../lib/novo/tempo.js';
-import { chegadas, feitoNoPeriodo, metaDaEtapa, metasDoVelocimetro, funilMetas, conversoes, fontes, quadroGeral, adesaoPadrao, fatosDoDia, resumoDoPeriodo, situacao, ehMesInteiro, periodoDoMes, diasUteisEntre } from '../../../lib/novo/dashboard.js';
+import { chegadas, feitoNoPeriodo, metaDaEtapa, metasDoVelocimetro, funilMetas, conversoes, fontes, quadroGeral, adesaoPadrao, resumoDoPeriodo, situacao, ehMesInteiro, periodoDoMes, diasUteisEntre } from '../../../lib/novo/dashboard.js';
 import { formatarData, inicioDaSemana, somarDias } from '../../../lib/datas.js';
+import { materialLeitura } from '../../../lib/novo/leitura.js';
 import { useNovo } from './Provider.js';
 
 // Números exatos (referência): até 2 casas; inteiros sem casas.
@@ -161,42 +163,34 @@ function Fontes({ fts }) {
   );
 }
 
-// Análise SWOT do dia (IA). Gerada no seu aparelho quando há atividade nova hoje (no máximo 1×/hora; o botão gera na
-// hora), guardada no aparelho e no banco (tabela analises_ia), de onde o painel dos gestores lê a última.
-const UMA_HORA = 60 * 60 * 1000;
-// Títulos da SWOT em negrito (o texto vem simples da IA).
-const TITULOS_SWOT = /^(Forças|Fraquezas|Oportunidades|Ameaças):?$/;
-function TextoIA({ texto }) {
-  return (
-    <div className="nv-ia-texto">
-      {String(texto).split('\n').map((l, k) => {
-        const t = l.trim();
-        if (TITULOS_SWOT.test(t)) return <div key={k} className="nv-ia-tit">{t.replace(/:$/, '')}</div>;
-        if (/^Mês:/.test(t)) return <div key={k} className="nv-ia-mes"><strong>Mês:</strong>{t.slice(4)}</div>;
-        return <div key={k}>{l || '\u00a0'}</div>;
-      })}
-    </div>
-  );
-}
+// Leitura do gestor (IA): lê as negociações e anotações do período (anônimas) e escreve um retorno em texto.
+// Mês atual: sai sozinha 1×/dia e vai para o banco (tabela analises_ia), de onde o painel dos gestores lê.
+// Outros períodos: pelo botão. Guardada no aparelho por período.
 const quando = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-function Analise({ fatos, assinatura, hoje }) {
-  const { sb, sessao, online, carregado, fila } = useNovo();
-  const chave = `analise-dia:${hoje}`;
+function TextoIA({ texto }) {
+  return <div className="nv-ia-texto">{String(texto).trim()}</div>;
+}
+function Analise({ negs, interacoes, ini, fim, hoje, mesAtual }) {
+  const { sb, sessao, online, carregado, fila, pessoasPorId, empresasPorId } = useNovo();
+  const chave = `leitura:${ini}:${fim}`;
   const [estado, setEstado] = useState(null);
-  const ultimos = useRef(fatos);
-  ultimos.current = fatos; // sempre os números mais recentes (não os do primeiro desenho, antes de carregar)
-  const pronto = carregado && !fila.length; // só analisa com os dados do banco já carregados
+  const material = useMemo(() => materialLeitura({ negs, interacoes, pessoasPorId, empresasPorId, ini, fim }),
+    [negs, interacoes, pessoasPorId, empresasPorId, ini, fim]);
+  const ultimo = useRef(material);
+  ultimo.current = material; // sempre o material mais recente (não o do primeiro desenho, antes de carregar)
+  const pronto = carregado && !fila.length; // só lê com os dados do banco já carregados
   const gerar = async () => {
     setEstado((e) => ({ ...e, gerando: true, erro: null }));
     try {
-      const { data, error } = await sb.functions.invoke('analise', { body: { fatos: ultimos.current } });
+      const m = ultimo.current;
+      const { data, error } = await sb.functions.invoke('analise', { body: { material: m } });
       if (error) throw error;
       if (!data?.analise) throw new Error(data?.motivo || 'sem resposta');
-      const novo = { texto: data.analise, dia: hoje, em: new Date().toISOString(), assinatura };
+      const novo = { texto: data.analise, dia: hoje, em: new Date().toISOString(), leu: m.negociacoes.length };
       try { localStorage.setItem(chave, JSON.stringify(novo)); } catch { /* sem armazenamento */ }
       setEstado(novo);
-      // Para os gestores (melhor esforço: se falhar, a próxima geração grava).
-      if (sessao?.user?.id) {
+      // A do mês atual vai para os gestores (melhor esforço: se falhar, a próxima geração grava).
+      if (mesAtual && sessao?.user?.id) {
         sb.from('analises_ia').upsert({ user_id: sessao.user.id, dia: hoje, texto: novo.texto, gerada_em: novo.em }).then(() => {}, () => {});
       }
     } catch (e) {
@@ -207,23 +201,22 @@ function Analise({ fatos, assinatura, hoje }) {
     let guardado = null;
     try { guardado = JSON.parse(localStorage.getItem(chave) || 'null'); } catch { /* nada */ }
     setEstado(guardado);
-    // Gera sozinho quando houve atividade hoje e ela mudou desde a última análise (no máximo 1×/hora).
-    const velha = !guardado || (guardado.assinatura !== assinatura && Date.now() - new Date(guardado.em).getTime() > UMA_HORA);
-    if (assinatura && velha && pronto && online) {
+    if (mesAtual && (!guardado || guardado.dia !== hoje) && pronto && online && ultimo.current.negociacoes.length) {
       const t = setTimeout(gerar, 1500);
       return () => clearTimeout(t);
     }
     return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chave, assinatura, pronto]);
+  }, [chave, hoje, pronto]);
   return (
     <section className="nv-viz nv-ia" data-testid="analise-ia">
-      {estado?.texto ? <TextoIA texto={estado.texto} /> : !estado?.gerando && <p className="meta">Sem análise de hoje ainda. Ela sai sozinha quando houver atividade registrada hoje, ou toque em Gerar.</p>}
-      {estado?.gerando && <p className="meta">Analisando os números…</p>}
+      {estado?.texto ? <TextoIA texto={estado.texto} /> : !estado?.gerando && (
+        <p className="meta">{material.negociacoes.length ? (mesAtual ? 'A leitura do mês sai sozinha uma vez por dia, ou toque em Gerar.' : 'Toque em Gerar para a leitura deste período.') : 'Nenhuma negociação no período.'}</p>)}
+      {estado?.gerando && <p className="meta">Lendo {material.negociacoes.length} negociação(ões) e as anotações…</p>}
       {estado?.erro && <p className="erro-txt">{estado.erro}</p>}
       <div className="nv-ia-rodape">
-        <span className="meta">{estado?.em ? `Gerada ${quando(estado.em)} · Gemini` : 'Gemini'}</span>
-        <button type="button" className="nv-linkbtn" disabled={estado?.gerando || !online || !pronto} onClick={gerar}>{estado?.texto ? 'Atualizar' : 'Gerar'}</button>
+        <span className="meta">{estado?.em ? `${estado.leu != null ? `Leu ${estado.leu} negociação(ões) · ` : ''}${quando(estado.em)} · Gemini` : 'Gemini · sem nomes nem telefones'}</span>
+        <button type="button" className="nv-linkbtn" disabled={estado?.gerando || !online || !pronto || !material.negociacoes.length} onClick={gerar}>{estado?.texto ? 'Atualizar' : 'Gerar'}</button>
       </div>
     </section>
   );
@@ -233,8 +226,8 @@ function Analise({ fatos, assinatura, hoje }) {
 function AnaliseGuardada({ a, hoje }) {
   return (
     <section className="nv-viz nv-ia" data-testid="analise-gestor">
-      {a?.texto ? <TextoIA texto={a.texto} /> : <p className="meta">O consultor ainda não gerou a análise.</p>}
-      {a?.gerada_em && <div className="nv-ia-rodape"><span className="meta">{a.dia !== hoje ? 'De outro dia · ' : ''}Gerada {quando(a.gerada_em)} · Gemini</span></div>}
+      {a?.texto ? <TextoIA texto={a.texto} /> : <p className="meta">O consultor ainda não gerou a leitura do mês.</p>}
+      {a?.gerada_em && <div className="nv-ia-rodape"><span className="meta">Mês atual · {a.dia !== hoje ? 'de outro dia · ' : ''}gerada {quando(a.gerada_em)} · Gemini</span></div>}
     </section>
   );
 }
@@ -330,11 +323,7 @@ export default function PainelVista({ negs, interacoes, diario = [], metas = {},
   const fts = useMemo(() => fontes(negs, ini, fim), [negs, ini, fim]);
   const d = quadroGeral({ negs, diario, metas, padrao, ini, fim, hoje, dias });
   const r = resumoDoPeriodo({ negs, interacoes, diario, padrao, ini, fim, funil, d });
-  // A análise da IA é sempre do dia de hoje (com um panorama do mês), qualquer que seja o período da tela.
-  const fatos = analise ? fatosDoDia({ negs, interacoes, diario, metas, padrao, hoje, dias }) : null;
-  const hojeInts = analise ? interacoes.filter((i) => isoDoInstante(i.data) === hoje).length : 0;
-  const hojeDiario = analise ? diario.filter((x) => x.data === hoje).length : 0;
-  const assinatura = hojeInts || hojeDiario ? `${hojeInts}:${hojeDiario}` : '';
+  const mesAtual = ehMesInteiro(ini, fim) && ini === mesDe(hoje);
   return (
     <div className="nv-painel">
       <h2>Velocímetro</h2>
@@ -349,8 +338,8 @@ export default function PainelVista({ negs, interacoes, diario = [], metas = {},
       <Quadro d={d} />
       <h2>Resumo do período</h2>
       <Resumo r={r} titulo={rotuloPeriodo({ ini, fim }, hoje)} />
-      {(analise || analiseGuardada !== undefined) && <h2>Análise do dia (SWOT · IA)</h2>}
-      {analise && <Analise fatos={fatos} assinatura={assinatura} hoje={hoje} />}
+      {(analise || analiseGuardada !== undefined) && <h2>Leitura do gestor (IA)</h2>}
+      {analise && <Analise negs={negs} interacoes={interacoes} ini={ini} fim={fim} hoje={hoje} mesAtual={mesAtual} />}
       {!analise && analiseGuardada !== undefined && <AnaliseGuardada a={analiseGuardada} hoje={hoje} />}
     </div>
   );

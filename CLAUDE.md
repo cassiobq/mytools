@@ -73,7 +73,7 @@ Especificação e decisões do usuário: `crm/docs/CRM-new.md` (não reabrir sem
 - Banco: migração `0005_crm_new.sql` (tabelas novas, aditiva: `negociacoes`, `interacoes`, `pessoas`, `empresas`, `diario`,
   `config_new`, `push_inscricoes`, `segredos_internos`; funções `painel_gestor(token,…)` e `importar_legado()`) e
   `0006_agendador_push.sql` (pg_cron 8h30/17h → Edge Function `notificar`) `0007_anotacao_bruta.sql` (transcrição original da anotação) e `0008_excluir_e_duplo_clique.sql` (excluir negociação;
-  2º card do mesmo usuário em menos de 1 s é descartado) e `0009_painel_adesao.sql` (origem "visita"; adesão por veículo no painel_gestor). `0010_analise_gestores.sql` (tabela `analises_ia`: última análise SWOT do dia, lida pelo painel_gestor). Em dez/2026 o `apply_migration` funcionou direto.
+  2º card do mesmo usuário em menos de 1 s é descartado) e `0009_painel_adesao.sql` (origem "visita"; adesão por veículo no painel_gestor). `0010_analise_gestores.sql` (tabela `analises_ia`: última leitura do gestor (IA) do mês atual, lida pelo painel_gestor). Em dez/2026 o `apply_migration` funcionou direto.
 - Lógica pura em `crm/lib/novo/` (testes `crm/test/novo.test.mjs`). `lib/novo/cotacao.js` é copiado para a Edge Function
   `cotacao` por `node crm/scripts/copiar-lib-cotacao.mjs` (o teste acusa cópia velha).
 - Edge Functions: `cotacao` (lê o link checkout.cotacao.me), `resumo` (Gemini; segredo `GEMINI_API_KEY`, opcional
@@ -81,8 +81,10 @@ Especificação e decisões do usuário: `crm/docs/CRM-new.md` (não reabrir sem
   `lib/novo/formalizar.js`), `notificar` (Web Push, `verify_jwt: false`, chaves VAPID geradas e guardadas em `segredos_internos`).
 - Painel (dez/2026): lógica em `lib/novo/dashboard.js` (período: mês ou datas livres; velocímetro mês/semana÷4/dia÷5, funil meta/feito/esperado (meta÷20 × dias úteis concluídos, exato)/projeção,
   conversões alvo×real e fontes do período, "Quadro geral" com a adesão de cada veículo; padrão R$ 400 em `config_new.metas.adesao_padrao`).
-  Edge Function `analise` (Gemini, só números): SWOT da produtividade DO DIA + 1 frase do mês (`fatosDoDia`), gerada no aparelho
-  quando há atividade nova hoje (máx. 1×/hora) e gravada em `analises_ia`. "Resumo do período" em texto (`resumoDoPeriodo`) no lugar
+  Edge Function `analise` (Gemini): "Leitura do gestor" — lê as negociações e anotações do período, ANÔNIMAS
+  (`lib/novo/leitura.js`: Lead N, sem telefone/placa/documento, sem anotação "só para mim"; contas por perfil PF/PJ × canal) e
+  escreve um retorno em texto corrido como um gestor, com perfis, diferenças entre canais, tendências e uma sugestão leve
+  (só neste quadro o CRM sugere; pedido do usuário). Mês atual: 1×/dia sozinha e gravada em `analises_ia` (gestores leem). "Resumo do período" em texto (`resumoDoPeriodo`) no lugar
   da linha do tempo. O painel dos gestores é o mesmo, com a análise só leitura. Perder com retomada avisa onde o card nasceu,
   pede confirmação acima de 12 meses e não cria uma 2ª retomada aberta da mesma negociação.
 - Ponta a ponta: `crm/e2e/novo.cjs` (mesmas variáveis; Node precisa de `NODE_USE_ENV_PROXY=1` e `TZ=America/Sao_Paulo` neste ambiente).
