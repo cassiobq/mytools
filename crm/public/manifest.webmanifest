@@ -1,9 +1,9 @@
 {
   "name": "Micro CRM",
   "short_name": "CRM",
-  "description": "Registro de visitas de campo",
+  "description": "Negociações, agenda e painel",
   "lang": "pt-BR",
-  "start_url": "/",
+  "start_url": "/new/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

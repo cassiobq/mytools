@@ -27,7 +27,7 @@ O app atual (PWA) continua como **backup** (sem sinal, Painel, filtros), lendo e
 - Migrações: `0001_schema`, `0002_funil_v2`, `0003_acoes_agenda` (as duas últimas foram rodadas pelo
   usuário no SQL Editor; só a 0001 aparece em `schema_migrations`).
   **Importante:** `apply_migration`/`execute_sql` que mudam dados pedem aprovação do usuário e
-  costumam expirar. Para DDL e deletes, gere o SQL em `crm/supabase/manual/` e peça ao usuário para
+  costumam expirar. Para DDL e deletes, gere o SQL em `crm/supabase/migrations/` e peça ao usuário para
   rodar no SQL Editor; depois confira com uma consulta de leitura.
 - Tabelas: `leads` (pesquisa: decisor, WhatsApp, n_veiculos/veiculos_mais, n_segurados, seguradora,
   vencimento_seguro, nota_seguro, motivo_sem_seguro, bandeira/motivo_bandeira, etapa, proximo_tipo,

@@ -1,17 +1,17 @@
 'use client';
 // Autorizar o Claude (OAuth do Supabase Auth): o app do Claude pede acesso ao Micro CRM; aqui o usuário,
-// já logado (o Shell mostra o login por código antes), confirma ou recusa. Depois volta para o Claude.
+// já logado (a moldura do CRM novo mostra o login antes), confirma ou recusa. Depois volta para o Claude.
 import { useEffect, useState } from 'react';
-import { useApp } from '../../AppProvider.js';
+import { useNovo } from '../../new/_c/Provider.js';
 
 export default function Autorizar() {
-  const { sb, sessao } = useApp();
+  const { sb, sessao } = useNovo();
   const [id, setId] = useState(null);
   const [pedido, setPedido] = useState(null);
   const [erro, setErro] = useState('');
   const [ocupado, setOcupado] = useState(false);
 
-  useEffect(() => { setId(new URLSearchParams(window.location.search).get('authorization_id')); }, []);
+  useEffect(() => { setId(new URLSearchParams(window.location.search).get('authorization_id') || ''); }, []);
   useEffect(() => {
     if (!id || !sessao) return;
     sb.auth.oauth.getAuthorizationDetails(id).then(({ data, error }) => {
@@ -40,7 +40,7 @@ export default function Autorizar() {
         <div className="card">
           <p><strong>{pedido.client?.name || 'Um aplicativo'}</strong> quer acessar o seu Micro CRM
             {pedido.user?.email ? <> ({pedido.user.email})</> : null}.</p>
-          <p className="meta">Ele vai poder ler e registrar visitas, contatos e a agenda dos seus leads, como você faz no app.
+          <p className="meta">Ele vai poder ler e registrar dados do seu CRM, como você faz no app.
             Nada é apagado. Você pode tirar o acesso quando quiser.</p>
           <button className="btn" disabled={ocupado} onClick={() => decidir(true)} style={{ marginTop: 12 }}>Autorizar</button>
           <button className="btn sec" disabled={ocupado} onClick={() => decidir(false)} style={{ marginTop: 8 }}>Recusar</button>

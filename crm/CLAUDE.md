@@ -12,18 +12,17 @@ Leia também o `CLAUDE.md` da raiz (branch, jeito de trabalhar com o usuário, r
 - **Nada é apagado** pela aplicação: arquivar/bandeira/perdido. RLS em todas as tabelas, só o dono.
   Exceção pedida pelo usuário (dez/2026): no `/new`, **excluir negociação** de verdade, com aviso e "EXCLUIR" digitado,
   pela função `excluir_negociacao` (apaga o card e as interações; pessoa e empresa ficam). A API segue sem DELETE direto.
-- Funil: Lead (empresa abordada) → MQL (2ª reunião agendada) → SQL (em cotação) → Venda → Associado.
-  Lead e MQL em **empresas**; SQL, Venda e Associado em **veículos**. Tudo por eventos em `contatos`.
-- Só PAP empresas. A cidade vem da **ação de vendas** ativa (a última criada).
-- Dados fictícios de teste têm empresa começando com `_` e são removíveis por `crm/supabase/mock/`.
+- Dados fictícios de teste têm nome começando com `_` (contas de teste teste1/teste2).
 
 ## Infra e lições aprendidas
 
 - Deploy do CRM: Vercel projeto `micro-crm` (prj_8izvE3mETDxr7yWbHrVeyFgDnc72, time
   team_YKrCqziCmlH5jPNTIhUnR9lQ), via `create_deployment` com `gitSource` `{type:"github", org:"cassiobq",
   repo:"mytools", ref:<branch>, sha:<commit>}` e `target:"production"`. URL: https://micro-crm-virid.vercel.app
-- Edge Functions no Supabase: `relatorio`, `agenda` (deploy com `deploy_edge_function`, arquivos inteiros).
-- Edge Function `mcp` (conector do Claude, OAuth do Supabase Auth): deploy com `verify_jwt: false` e TODOS os arquivos de
+- Edge Functions: deploy com `deploy_edge_function`, arquivos inteiros. `relatorio` e `agenda` (versão antiga) saíram do
+  repositório em dez/2026; se ainda aparecerem no Supabase, podem ser apagadas no painel.
+- Edge Function `mcp` (conector do Claude, OAuth do Supabase Auth; **ainda lê as tabelas antigas** `leads`/`contatos`,
+  falta passar para as tabelas do CRM novo): deploy com `verify_jwt: false` e TODOS os arquivos de
   `crm/supabase/functions/mcp/` (inclusive `lib/`). A pasta `mcp/lib/` é cópia de `crm/lib/`: depois de mudar a lógica, rode
   `node crm/scripts/copiar-lib-mcp.mjs` (o teste acusa cópia velha). Depois do deploy, baixe com `get_edge_function` e compare.
   Cabeçalhos HTTP (ex.: WWW-Authenticate) só com ASCII: acento faz o cabeçalho sumir.
@@ -33,15 +32,16 @@ Leia também o `CLAUDE.md` da raiz (branch, jeito de trabalhar com o usuário, r
 ## Testes (rode antes de dizer que está pronto)
 
 - `cd crm && npm test` (lógica pura, `TZ=America/Sao_Paulo`).
-- Ponta a ponta com Playwright contra o Supabase real (contas teste1/teste2), em `crm/e2e/`:
-  `persistencia.cjs`, `telas.cjs`, `relatorio.cjs`. Servir o build com
-  `cd crm/out && python3 -m http.server 4400` e passar `CRM_URL`, `SUPABASE_URL`, `SUPABASE_KEY`,
-  `TESTE_EMAIL`, `TESTE2_EMAIL`, `TESTE_SENHA`, `PLAYWRIGHT_PATH=/opt/node-tools/node_modules/playwright`.
-  Depois do deploy, rode de novo com `CRM_URL=https://micro-crm-virid.vercel.app`.
+- Ponta a ponta: `crm/e2e/novo.cjs` com Playwright contra o Supabase real (contas teste1/teste2). Servir o build com
+  `cd crm/out && python3 -m http.server 4400` e passar `CRM_URL`, `SUPABASE_URL`, `SUPABASE_KEY`, `TESTE_EMAIL`,
+  `TESTE2_EMAIL`, `TESTE_SENHA`, `PLAYWRIGHT_PATH=/opt/node-tools/node_modules/playwright`, `NODE_USE_ENV_PROXY=1` e
+  `TZ=America/Sao_Paulo`. Senha das contas de teste: defina uma temporária por SQL (`extensions.crypt`) e troque por
+  uma aleatória ao terminar. Depois do deploy, rode de novo com `CRM_URL=https://micro-crm-virid.vercel.app`.
 
-## CRM novo (`/new`) — dez/2026
+## CRM (`/new`) — dez/2026
 
-Versão nova, no mesmo site, em `crm/app/new/` (a versão atual em `/` continua intacta; `app/Raiz.js` escolhe a moldura).
+O CRM fica em `crm/app/new/` (endereço `/new`). A versão antiga foi retirada em dez/2026: os endereços antigos só
+redirecionam (`app/Ir.js`); `/oauth/consent` usa a moldura do CRM (`app/Raiz.js`). Tabelas antigas ficam no banco, só histórico.
 Especificação e decisões do usuário: `crm/docs/CRM-new.md` (não reabrir sem motivo).
 - Banco: migração `0005_crm_new.sql` (tabelas novas, aditiva: `negociacoes`, `interacoes`, `pessoas`, `empresas`, `diario`,
   `config_new`, `push_inscricoes`, `segredos_internos`; funções `painel_gestor(token,…)` e `importar_legado()`) e
@@ -60,8 +60,7 @@ Especificação e decisões do usuário: `crm/docs/CRM-new.md` (não reabrir sem
   (só neste quadro o CRM sugere; pedido do usuário). Mês atual: 1×/dia sozinha e gravada em `analises_ia` (gestores leem). "Resumo do período" em texto (`resumoDoPeriodo`) no lugar
   da linha do tempo. O painel dos gestores é o mesmo, com a análise só leitura. Perder com retomada avisa onde o card nasceu,
   pede confirmação acima de 12 meses e não cria uma 2ª retomada aberta da mesma negociação.
-- Ponta a ponta: `crm/e2e/novo.cjs` (mesmas variáveis; Node precisa de `NODE_USE_ENV_PROXY=1` e `TZ=America/Sao_Paulo` neste ambiente).
-- O funil antigo (Lead → MQL → SQL…) vale só para a versão atual. No `/new` o funil é Captação → Abordagem → Diagnóstico →
+- O funil é Captação → Abordagem → Diagnóstico →
   Cotação → Vistoria → Venda, igual para PF e PJ, e o card é a negociação.
 
 ## Trabalho em andamento

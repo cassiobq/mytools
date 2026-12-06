@@ -36,7 +36,7 @@ Casa do código: **`main`** (dez/2026, migração em andamento). A `main` recebe
 
 - Supabase `oqxzggcmjqgrdfddgjwd` (projeto micro-crm). Ferramentas MCP do Supabase que mudam dados
   (`apply_migration`, `execute_sql` com insert/update/delete) **pedem aprovação do usuário e quase
-  sempre expiram**. Para DDL ou deletes: escreva o SQL em `crm/supabase/manual/` (ou `migrations/`),
+  sempre expiram**. Para DDL ou deletes: escreva o SQL em `crm/supabase/migrations/` (próximo número),
   mande o link "raw" do GitHub para ele rodar no **SQL Editor**, e depois **confira com uma consulta de
   leitura**. Consultas só de leitura funcionam normalmente.
 - Antes de apagar qualquer coisa, consulte e mostre o que será apagado, separando dados reais de teste.

@@ -1,7 +1,7 @@
 // Service worker: o app abre e funciona sem sinal. Os dados não passam por aqui (ficam no IndexedDB
 // e vão direto ao Supabase); o cache guarda só as páginas e os arquivos do app.
-const VERSAO = 'crm-v5';
-const PAGINAS = ['/', '/hoje/', '/painel/', '/lista/', '/config/', '/acoes/', '/oauth/consent/', '/manifest.webmanifest', '/icone-192.png',
+const VERSAO = 'crm-v6';
+const PAGINAS = ['/', '/oauth/consent/', '/manifest.webmanifest', '/icone-192.png',
   '/new/', '/new/hoje/', '/new/painel/', '/new/diario/', '/new/config/', '/new/gestor/', '/new-manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {

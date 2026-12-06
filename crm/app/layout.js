@@ -4,7 +4,7 @@ import RegistrarSW from './RegistrarSW.js';
 
 export const metadata = {
   title: 'Micro CRM',
-  description: 'Registro de visitas de campo',
+  description: 'Negociações, agenda e painel',
   manifest: '/manifest.webmanifest',
   appleWebApp: { capable: true, title: 'Micro CRM', statusBarStyle: 'default' },
   icons: { icon: '/icone-192.png', apple: '/icone-180.png' },

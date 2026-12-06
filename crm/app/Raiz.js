@@ -1,11 +1,14 @@
 'use client';
-// Escolhe a versão: /new é o CRM novo (moldura própria); o resto continua exatamente como a versão atual.
+// Moldura: o CRM fica em /new (com moldura própria, em app/new/layout.js). A página de autorização do conector do
+// Claude (/oauth/consent, endereço cadastrado no Supabase Auth) usa o login e a moldura do CRM. Os endereços antigos
+// só redirecionam para /new (ver Ir.js).
 import { usePathname } from 'next/navigation';
-import AppProvider from './AppProvider.js';
-import { Shell } from './ui.js';
+import ProviderNovo from './new/_c/Provider.js';
+import ShellNovo from './new/_c/Shell.js';
+import './new/ios.css';
 
 export default function Raiz({ children }) {
   const caminho = usePathname() || '/';
-  if (caminho === '/new' || caminho.startsWith('/new/')) return children;
-  return <AppProvider><Shell>{children}</Shell></AppProvider>;
+  if (caminho.startsWith('/oauth')) return <div className="ios"><ProviderNovo><ShellNovo>{children}</ShellNovo></ProviderNovo></div>;
+  return children;
 }

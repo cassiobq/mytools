@@ -39,10 +39,15 @@ async function escolher(raiz, grupo, nome) {
   page.on('pageerror', (e) => erros.push(String(e)));
   const marca = Date.now().toString(36);
 
-  // 0) A versão atual continua no ar, intacta.
-  await page.goto(`${CRM_URL}/`);
-  await page.getByTestId('contador').waitFor({ timeout: 20000 });
-  ok('versão atual (/) abre com a moldura antiga');
+  // 0) A versão antiga foi retirada (dez/2026): os endereços antigos levam ao CRM novo; a autorização do Claude usa o login novo.
+  for (const [de, para] of [['/', '/new/'], ['/hoje/', '/new/hoje/'], ['/lista/', '/new/'], ['/painel/', '/new/painel/'], ['/config/', '/new/config/'], ['/acoes/', '/new/config/']]) {
+    await page.goto(`${CRM_URL}${de}?x=1`);
+    await page.waitForURL((u) => u.pathname === para && u.search === '?x=1', { timeout: 20000 });
+  }
+  ok('endereços antigos levam ao CRM novo (com os parâmetros)');
+  await page.goto(`${CRM_URL}/oauth/consent/`);
+  await page.getByText('Pedido sem identificação').waitFor({ timeout: 20000 });
+  ok('autorização do Claude abre com o login do CRM novo');
 
   // 1) Quadro do mês.
   await page.goto(`${CRM_URL}/new/`);
