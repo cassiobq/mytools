@@ -12,7 +12,11 @@ export const entrar = (t) => (t == null ? t : new Date(new Date(t).getTime() + d
 // Relógio deslocado -> instante real.
 export const sair = (d) => (d == null ? d : new Date(new Date(d).getTime() - desloc(d)));
 
-const CAMPOS_HORA = { leads: ['criado_em', 'enriquecido_em'], contatos: ['data'], acoes: ['criado_em', 'finalizada_em'], config: ['atualizado_em'] };
+const CAMPOS_HORA = {
+  negociacoes: ['criado_em', 'atualizado_em', 'encerrada_em'], interacoes: ['data', 'editada_em'],
+  pessoas: ['criado_em', 'atualizado_em'], empresas: ['criado_em', 'atualizado_em'], acoes: ['criado_em', 'finalizada_em'],
+  diario: ['criado_em'], config_new: ['atualizado_em'],
+};
 
 const mapear = (tabela, linha, f) => {
   const r = { ...linha };

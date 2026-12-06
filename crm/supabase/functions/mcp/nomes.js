@@ -1,4 +1,4 @@
-// Nomes de empresa parecidos (para avisar antes de cadastrar a mesma empresa duas vezes).
+// Nomes parecidos (para avisar antes de cadastrar a mesma pessoa ou empresa duas vezes).
 const SUFIXOS = /\b(ltda|me|epp|eireli|s\/?a|sa|cia|comercio|com|de|da|do|das|dos|e)\b/g;
 
 export function normalizar(nome) {
@@ -27,4 +27,3 @@ export function parecido(a, b) {
   return Math.min(x.length, y.length) >= 5 && distancia(x, y) <= 2;
 }
 
-export const parecidos = (nome, leads) => leads.filter((l) => !l.lead_pai_id && parecido(nome, l.empresa));

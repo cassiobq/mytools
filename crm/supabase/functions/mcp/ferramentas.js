@@ -1,80 +1,79 @@
-// Ações do conector "Micro CRM" (tools MCP). Reaproveitam a lógica testada do app (lib/).
-// Regras: só diz "salvo" depois que o banco confirmou; nada é apagado; nunca sugere o que fazer.
-import { pesquisaVazia, pesquisaDoLead, analisar, opsPesquisa, opsEditarLead, limparLead, MOTIVOS_SEM_SEGURO } from './lib/pesquisa.js';
-import { ACOES, MOTIVOS_PERDA, EVENTOS, TIPOS_PROXIMO, faltaNoFollowup, opsFollowup, estaNaAgenda, esfriando, rotuloEtapa } from './lib/etapas.js';
-import { acaoAtiva, opsNovaAcao, resumoAcao, nomeDaAcao, textoPeriodoAcao } from './lib/acoes.js';
-import { agendaDe, compromissoDosOps, horariosLivres, ocupadosDoCRM } from './lib/agenda.js';
-import { periodo, funil, metasDo, esperadoAteHoje, passagens, taxasDasMetas, mercado } from './lib/painel.js';
-import { retornoPorIntervalo, voltaPorIntervalo, opsContatoCurto, faltaNoContatoCurto, PERFIS } from './lib/relacionamento.js';
-import { situacaoLead } from './lib/situacao.js';
+// Ações do conector "Micro CRM" (tools MCP), sobre as tabelas do CRM (/new): o card é a negociação.
+// Reaproveitam a lógica testada do app (lib/novo, copiada em ./lib por scripts/copiar-lib-mcp.mjs).
+// Regras: só diz "salvo" depois que o banco confirmou; nada é apagado; nunca sugere como vender.
+import { ETAPAS, TIPOS, ORIGENS, CONTEXTOS, MOTIVOS_PERDA, rotuloEtapa, rotuloOrigem, tipo as tipoDe, totalVeiculos, ultimaCotacao, ordemEtapa } from './lib/novo/funil.js';
+import { opsNovaNegociacao, opsInteracao, opsRemarcar, opsGanhou, opsPerdeu, resumoSimples, momentoDoContato, novoId } from './lib/novo/operacoes.js';
+import { doDia, atrasadas, semProximo, blocosDe, compromissoDe } from './lib/novo/agenda.js';
+import { mesDe, isoDoInstante } from './lib/novo/tempo.js';
+import { funilMetas, quadroGeral, resumoDoPeriodo, adesaoPadrao, periodoDoMes } from './lib/novo/dashboard.js';
 import { hojeISO, somarDias, deISO } from './lib/datas.js';
-import { carregar, gravar, idsEstaveis } from './dados.js';
+import { carregar, montar, gravar, idsEstaveis } from './dados.js';
 import { entrar, textoBrasilia } from './fuso.js';
-import { parecidos, parecido, normalizar } from './nomes.js';
+import { parecido, normalizar } from './nomes.js';
 
-export const LINK_APP = 'https://micro-crm-virid.vercel.app';
+export const LINK_APP = 'https://micro-crm-virid.vercel.app/new/';
 
 // ---------- utilidades ----------
 class Falha extends Error {}
 const RE = { data: /^\d{4}-\d{2}-\d{2}$/, hora: /^([01]\d|2[0-3]):[0-5]\d$/, mes: /^\d{4}-(0[1-9]|1[0-2])$/ };
 const vazio = (v) => v == null || (typeof v === 'string' && !v.trim());
-function conferir(args, campo, tipo) {
+const limpo = (v) => (vazio(v) ? null : String(v).trim());
+function conferir(args, campo, t) {
   const v = args[campo];
   if (vazio(v)) return;
-  const ok = tipo === 'data' ? RE.data.test(v) && !Number.isNaN(deISO(v).getTime())
-    : tipo === 'hora' ? RE.hora.test(v) : tipo === 'mes' ? RE.mes.test(v) : true;
-  const exemplo = { data: 'AAAA-MM-DD', hora: 'HH:MM (24h)', mes: 'AAAA-MM' }[tipo];
+  const ok = t === 'data' ? RE.data.test(v) && !Number.isNaN(deISO(v).getTime()) : t === 'hora' ? RE.hora.test(v) : RE.mes.test(v);
+  const exemplo = { data: 'AAAA-MM-DD', hora: 'HH:MM (24h)', mes: 'AAAA-MM' }[t];
   if (!ok) throw new Falha(`"${campo}" deve estar no formato ${exemplo}; veio "${v}".`);
 }
-const inteiro = (args, campo, min, max) => {
-  const v = args[campo];
-  if (v == null) return;
-  if (!Number.isInteger(v) || v < min || (max != null && v > max)) throw new Falha(`"${campo}" deve ser um número inteiro${max != null ? ` de ${min} a ${max}` : ` a partir de ${min}`}.`);
+const umDe = (args, campo, valores) => {
+  if (vazio(args[campo])) return;
+  if (!valores.includes(args[campo])) throw new Falha(`"${campo}" deve ser um de: ${valores.join(', ')}.`);
 };
+const VALORES_ETAPA = ETAPAS.map((e) => e.valor);
+const VALORES_TIPO = TIPOS.map((t) => t.valor);
+const VALORES_ORIGEM = ORIGENS.map((o) => o.valor).filter((v) => v !== 'retomada');
 
 function contexto(ctx, d) {
   const agora = entrar(ctx.agora || new Date());
-  return { agora, hoje: hojeISO(agora), agenda: agendaDe(d.config), dias: d.config?.dias_esfriando || 7 };
+  return { agora, hoje: hojeISO(agora), dias: blocosDe(d.config).dias, padrao: adesaoPadrao(d.config?.metas) };
 }
-const acharLead = (d, id) => {
-  if (vazio(id)) throw new Falha('Informe o lead_id (use buscar_leads para achar).');
-  const l = d.leads.find((x) => x.id === id);
-  if (!l) throw new Falha(`Lead ${id} não encontrado.`);
-  return l;
+
+const nomesPessoas = (d, n) => (n.pessoa_ids || []).map((id) => d.pessoasPorId.get(id)).filter(Boolean);
+const hora5 = (h) => (h ? String(h).slice(0, 5) : null);
+
+// Linha curta de uma negociação (listas).
+function resumo(d, n) {
+  const empresa = d.empresasPorId.get(n.empresa_id);
+  return {
+    negociacao_id: n.id, titulo: n.titulo, contexto: n.contexto, empresa: empresa?.nome || null,
+    pessoas: nomesPessoas(d, n).map((p) => p.nome), etapa: rotuloEtapa(n.etapa), status: n.status,
+    mes_do_quadro: String(n.mes).slice(0, 7), veiculos: totalVeiculos(n),
+    proximo: n.proximo_data ? { tipo: tipoDe(n.proximo_tipo).rotulo, data: n.proximo_data, hora: hora5(n.proximo_hora) } : null,
+    motivo_perda: n.status === 'perdida' ? n.motivo_perda : undefined,
+  };
+}
+
+const acharNeg = (d, id) => {
+  if (vazio(id)) throw new Falha('Informe o negociacao_id (use buscar para achar).');
+  const n = d.negociacoes.find((x) => x.id === id);
+  if (!n) throw new Falha(`Negociação ${id} não encontrada.`);
+  return n;
 };
-function resumo(d, l, c) {
-  const s = situacaoLead(l, d.contatosDe(l.id), { hoje: c.hoje, diasEsfriando: c.dias });
-  return { lead_id: l.id, empresa: l.empresa, situacao: s.linha, alertas: s.alertas };
+const aberta = (n) => { if (n.status !== 'aberta') throw new Falha(`A negociação "${n.titulo}" já está encerrada (${n.status}). Reabra pelo app se precisar.`); };
+
+// Próximo passo vindo do Claude → formato do app ({tipo, data, hora} ou {tipo, mes}).
+function proximoDosArgs(args) {
+  conferir(args, 'proximo_data', 'data'); conferir(args, 'proximo_hora', 'hora'); conferir(args, 'proximo_mes', 'mes');
+  umDe(args, 'proximo_tipo', VALORES_TIPO);
+  if (!vazio(args.proximo_mes)) return { tipo: args.proximo_tipo || null, mes: `${args.proximo_mes}-01` };
+  if (!vazio(args.proximo_data)) return { tipo: args.proximo_tipo || null, data: args.proximo_data, hora: args.proximo_hora || null };
+  return null;
 }
 
-// O que o Claude deve fazer no Google Agenda depois de uma gravação.
-function compromisso(l, agenda) {
-  if (l.arquivado || !l.data_proximo_passo) return null;
-  const descricao = (detalhes) => `${detalhes}\n${LINK_APP}`;
-  if (l.proximo_tipo === 'vencimento') {
-    return { dia_inteiro: true, data: l.data_proximo_passo, titulo: `Vencimento do seguro – ${l.empresa}`,
-      descricao: descricao([l.seguradora ? `Seguradora: ${l.seguradora}` : null, l.decisor_nome ? `Decisor: ${l.decisor_nome}` : null,
-        l.decisor_whatsapp ? `WhatsApp: ${l.decisor_whatsapp}` : null, 'Marcado pelo Micro CRM'].filter(Boolean).join('\n')) };
-  }
-  const c = compromissoDosOps([{ tabela: 'leads', linha: l }], agenda);
-  if (!c) return null;
-  return { dia_inteiro: false, inicio: textoBrasilia(c.inicio), fim: textoBrasilia(c.fim), titulo: c.titulo, local: c.local, descricao: descricao(c.detalhes) };
-}
-const chaveAgenda = (l) => (l ? [l.arquivado, l.proximo_tipo, l.data_proximo_passo, String(l.hora_proximo_passo || '').slice(0, 5), l.empresa].join('|') : '');
-function instrucaoAgenda(antes, depois, agenda) {
-  const novo = compromisso(depois, agenda);
-  const id = antes?.google_event_id || depois.google_event_id || null;
-  const base = { lead_id: depois.id, empresa: depois.empresa };
-  if (!novo) return id ? { ...base, acao: 'cancelar', google_event_id: id } : { ...base, acao: 'nenhuma' };
-  if (!id) return { ...base, acao: 'criar', evento: novo, depois: 'Chame vincular_evento com o id do evento criado.' };
-  if (antes && chaveAgenda(antes) === chaveAgenda(depois)) return { ...base, acao: 'nenhuma', google_event_id: id };
-  return { ...base, acao: 'mover', google_event_id: id, evento: novo };
-}
-
-// Grava com ids estáveis e devolve o resultado (Regra nº 1).
+// Grava com ids estáveis (Regra nº 1). Devolve as ops como ficaram.
 async function executar(ctx, d, ops, idOperacao) {
   const id = idOperacao || crypto.randomUUID();
-  const existentes = new Set([...d.leads.map((l) => l.id), ...d.contatos.map((x) => x.id), ...d.acoes.map((a) => a.id)]);
+  const existentes = new Set(['negociacoes', 'interacoes', 'pessoas', 'empresas', 'acoes'].flatMap((t) => d[t].map((x) => x.id)));
   const estaveis = await idsEstaveis(ops, id, existentes);
   let r;
   try { r = await gravar(ctx.sb, estaveis); } catch (e) { r = { salvo: false, erro: e?.message || String(e), gravadas: '?', de: estaveis.length }; }
@@ -84,426 +83,337 @@ async function executar(ctx, d, ops, idOperacao) {
   }
   return estaveis;
 }
-// Depois de gravar: os dados como ficaram (sem reler o banco).
+// Os dados depois da gravação (sem reler o banco).
 function aplicar(d, ops) {
-  const leads = new Map(d.leads.map((l) => [l.id, l]));
-  const contatos = [...d.contatos];
-  const acoes = new Map(d.acoes.map((a) => [a.id, a]));
-  for (const { tabela, linha } of ops) {
-    if (tabela === 'leads') leads.set(linha.id, { ...(leads.get(linha.id) || {}), ...linha });
-    else if (tabela === 'contatos') contatos.push(linha);
-    else if (tabela === 'acoes') acoes.set(linha.id, { ...(acoes.get(linha.id) || {}), ...linha });
-  }
-  const porLead = new Map();
-  for (const x of contatos) { if (!porLead.has(x.lead_id)) porLead.set(x.lead_id, []); porLead.get(x.lead_id).push(x); }
-  return { ...d, leads: [...leads.values()], contatos, acoes: [...acoes.values()], contatosDe: (id) => porLead.get(id) || [] };
-}
-function respostaGravacao(d, ops, c, extra = {}) {
-  const depois = aplicar(d, ops);
-  const leadsOps = ops.filter((o) => o.tabela === 'leads').map((o) => depois.leads.find((l) => l.id === o.linha.id));
-  return {
-    salvo: true,
-    ...extra,
-    leads: leadsOps.map((l) => resumo(depois, l, c)),
-    google_agenda: leadsOps.map((l) => instrucaoAgenda(d.leads.find((x) => x.id === l.id), l, c.agenda)).filter((x) => x.acao !== 'nenhuma'),
-  };
+  const t = Object.fromEntries(['negociacoes', 'interacoes', 'pessoas', 'empresas', 'acoes', 'diario', 'config_new'].map((k) => [k, new Map(d[k].map((x) => [x.id, x]))]));
+  for (const { tabela, linha } of ops) t[tabela].set(linha.id, { ...(t[tabela].get(linha.id) || {}), ...linha });
+  return montar(Object.fromEntries(Object.entries(t).map(([k, m]) => [k, [...m.values()]])));
 }
 
-// Campos da pesquisa (visita ou retorno) vindos do Claude -> formulário do app.
-function formDe(args, base) {
-  for (const [c, t] of [['data', 'data'], ['hora', 'hora'], ['vencimento', 'mes']]) conferir(args, c, t);
-  inteiro(args, 'veiculos', 0); inteiro(args, 'segurados', 0); inteiro(args, 'nota', 0, 5);
-  const f = { ...base };
-  const tem = (k) => args[k] !== undefined;
-  for (const k of ['empresa', 'origem', 'indicado_por', 'decisor_nome', 'decisor_whatsapp', 'seguradora', 'vencimento', 'observacao', 'data', 'hora']) {
-    if (tem(k)) f[k] = args[k] ?? '';
-  }
-  for (const k of ['falou_decisor', 'agendou_reuniao', 'nota', 'criar_lead_segurados']) if (tem(k)) f[k] = args[k];
-  if (tem('veiculos') || tem('veiculos_mais')) {
-    const n = args.veiculos ?? (args.veiculos_mais ? 4 : null);
-    f.veiculos = n == null ? null : n >= 4 ? '4+' : n;
-    f.veiculos_qtd = n != null && n >= 4 && !args.veiculos_mais ? String(n) : '';
-  }
-  if (tem('segurados')) {
-    const n = args.segurados;
-    f.segurados = n == null ? null : n >= 4 ? '4+' : n;
-    f.segurados_qtd = n != null && n >= 4 ? String(n) : '';
-  }
-  if (tem('motivo_sem_seguro')) {
-    const m = String(args.motivo_sem_seguro || '').trim();
-    const conhecido = MOTIVOS_SEM_SEGURO.find((x) => x !== 'Outro' && normalizar(x) === normalizar(m));
-    f.motivo_sem_seguro = !m ? null : conhecido || 'Outro';
-    f.motivo_outro = conhecido || !m ? '' : m;
-  }
-  return f;
+// Compromisso com hora marcada → o que criar no Google Agenda (o app oferece o mesmo botão).
+function googleAgenda(d, n) {
+  const c = compromissoDe(n, nomesPessoas(d, n));
+  if (!c) return null;
+  return { titulo: c.titulo, inicio: textoBrasilia(c.inicio), fim: textoBrasilia(c.fim), local: c.local || null,
+    descricao: [c.detalhes, LINK_APP].filter(Boolean).join('\n') };
 }
 
-// ---------- ações ----------
-async function registrarVisita(args, ctx) {
-  const d = await carregar(ctx.sb);
-  const c = contexto(ctx, d);
-  const acao = acaoAtiva(d.acoes);
-  if (!acao || acao.finalizada_em) throw new Falha('Não há ação de vendas ativa. Pergunte a cidade (e a rua) e crie com acao_de_vendas.');
-  if (vazio(args.empresa)) return { salvo: false, falta: ['Empresa'] };
-  if (!args.mesmo_assim_nova) {
-    const iguais = parecidos(args.empresa, d.leads);
-    if (iguais.length) {
-      return {
-        salvo: false,
-        aviso: 'Já existe empresa com nome parecido. Confirme com o usuário se é a mesma.',
-        parecidos: iguais.slice(0, 5).map((l) => resumo(d, l, c)),
-        como_seguir: 'Se for a mesma empresa, use registrar_contato com o lead_id. Se for outra, chame de novo com mesmo_assim_nova=true.',
-      };
-    }
-  }
-  const f = formDe({ criar_lead_segurados: true, ...args }, { ...pesquisaVazia(), cidade: acao.cidade });
-  const a = analisar(f);
-  if (a.falta.length) return { salvo: false, falta: a.falta, observacao: 'Nada foi gravado. Pergunte só o que falta, uma coisa por vez.' };
-  const ops = await executar(ctx, d, opsPesquisa(f, { acao, agora: c.agora }), args.id_operacao);
-  return respostaGravacao(d, ops, c, { acao_de_vendas: nomeDaAcao(acao) });
+async function responder(ctx, d, ops, idOperacao, negId, extra = {}) {
+  const estaveis = await executar(ctx, d, ops, idOperacao);
+  const depois = aplicar(d, estaveis);
+  const idFinal = estaveis.find((o) => o.tabela === 'negociacoes' && (o.linha.id === negId || !negId))?.linha.id || negId;
+  const n = depois.negociacoes.find((x) => x.id === idFinal);
+  const ag = n && n.status === 'aberta' ? googleAgenda(depois, n) : null;
+  return { salvo: true, ...extra, negociacao: n ? resumo(depois, n) : null, ...(ag ? { google_agenda: { acao: 'criar', evento: ag } } : {}) };
 }
 
-async function registrarContato(args, ctx) {
-  const d = await carregar(ctx.sb);
-  const c = contexto(ctx, d);
-  const lead = acharLead(d, args.lead_id);
-  const tipo = args.tipo;
-  conferir(args, 'data', 'data'); conferir(args, 'hora', 'hora');
-  let ops;
-  if (tipo === 'relacionamento') {
-    const falta = faltaNoContatoCurto(args);
-    if (falta.length) return { salvo: false, falta };
-    ops = opsContatoCurto(lead, args, c.agora);
-  } else if (tipo === 'retorno_pesquisa') {
-    if (lead.arquivado) throw new Falha('Lead arquivado.');
-    if (lead.etapa !== 'lead') throw new Falha(`A pesquisa só se refaz em Lead; este está em ${rotuloEtapa(lead.etapa)}. Use a ação de etapa.`);
-    const base = { ...pesquisaDoLead(lead), falou_decisor: null, data: '', hora: '', agendou_reuniao: null, observacao: '' };
-    const f = formDe(args, base);
-    const a = analisar(f);
-    if (a.falta.length) return { salvo: false, falta: a.falta, observacao: 'Nada foi gravado.' };
-    ops = opsPesquisa(f, { lead, modo: 'retorno', filhos: d.leads.filter((l) => l.lead_pai_id === lead.id), agora: c.agora });
-  } else {
-    if (lead.arquivado) throw new Falha('Lead arquivado.');
-    const possiveis = ACOES[lead.etapa]?.map((x) => x.valor) || [];
-    if (!possiveis.includes(tipo)) {
-      throw new Falha(`Em ${rotuloEtapa(lead.etapa)} os tipos possíveis são: ${['relacionamento', ...(lead.etapa === 'lead' ? ['retorno_pesquisa'] : []), ...possiveis].join(', ')}.`);
-    }
-    inteiro(args, 'veiculos', 1);
-    const lista = MOTIVOS_PERDA[lead.etapa] || [];
-    const m = String(args.motivo || '').trim();
-    const conhecido = lista.find((x) => x !== 'Outro' && normalizar(x) === normalizar(m));
-    const pedido = { acao: tipo, veiculos: args.veiculos, data: args.data || '', hora: args.hora || '', observacao: args.observacao || '',
-      motivo: !m ? '' : conhecido || 'Outro', motivo_outro: conhecido || !m ? '' : m };
-    const falta = faltaNoFollowup(lead.etapa, pedido);
-    if (falta.length) return { salvo: false, falta, motivos_de_perda: tipo === 'perda' ? lista : undefined };
-    ops = opsFollowup(lead, pedido, c.agora);
-  }
-  ops = await executar(ctx, d, ops, args.id_operacao);
-  return respostaGravacao(d, ops, c);
-}
-
+// ---------- ações de leitura ----------
 async function agenda(args, ctx) {
+  conferir(args, 'inicio', 'data'); conferir(args, 'fim', 'data');
   const d = await carregar(ctx.sb);
   const c = contexto(ctx, d);
-  conferir(args, 'inicio', 'data'); conferir(args, 'fim', 'data');
   const ini = args.inicio || c.hoje;
   const fim = args.fim || ini;
-  if (fim < ini) throw new Falha('"fim" é antes de "inicio".');
-  if (fim > somarDias(ini, 31)) throw new Falha('Peça no máximo 31 dias de cada vez.');
-  const item = (l, extra) => ({ ...resumo(d, l, c), google_event_id: l.google_event_id || null, ...extra });
-  const ativos = d.leads.filter((l) => !l.arquivado);
-  const atrasados = ini <= c.hoje
-    ? ativos.filter((l) => estaNaAgenda(l, c.hoje) && l.data_proximo_passo < c.hoje)
-      .sort((a, b) => a.data_proximo_passo.localeCompare(b.data_proximo_passo))
-      .map((l) => item(l, { tipo: TIPOS_PROXIMO[l.proximo_tipo] || null, era_para: l.data_proximo_passo, hora: l.hora_proximo_passo?.slice(0, 5) || null }))
-    : [];
-  const compromissos = ativos.filter((l) => l.data_proximo_passo >= ini && l.data_proximo_passo <= fim && estaNaAgenda(l, fim))
-    .sort((a, b) => `${a.data_proximo_passo} ${a.hora_proximo_passo || '99'}`.localeCompare(`${b.data_proximo_passo} ${b.hora_proximo_passo || '99'}`))
-    .map((l) => item(l, { tipo: TIPOS_PROXIMO[l.proximo_tipo] || null, data: l.data_proximo_passo, hora: l.hora_proximo_passo?.slice(0, 5) || null }));
-  const retornos = ativos.map((l) => ({ l, r: voltaPorIntervalo(l, d.contatosDe(l.id), d.config, fim) })).filter((x) => x.r)
-    .sort((a, b) => a.r.data.localeCompare(b.r.data))
-    .map(({ l, r }) => item(l, { perfil: PERFIS[r.perfil], intervalo_dias: r.dias, volta_em: r.data, ultimo_contato: r.ultimo }));
-  const frios = ativos.map((l) => ({ l, n: esfriando(l, d.contatosDe(l.id), c.dias, c.hoje) })).filter((x) => x.n)
-    .sort((a, b) => b.n - a.n).map(({ l, n }) => item(l, { dias_sem_contato: n }));
-
-  const dias = [];
-  for (let x = ini; x <= fim; x = somarDias(x, 1)) dias.push(x);
-  const ocupadosCrm = dias.flatMap((x) => ocupadosDoCRM(d.leads.filter((l) => !l.arquivado), x, c.agenda)
-    .map((o) => ({ inicio: textoBrasilia(o.inicio), fim: textoBrasilia(o.fim) })));
-  const r = {
-    periodo: { inicio: ini, fim, hoje: c.hoje },
-    atrasados, compromissos, retornos_por_intervalo: retornos, esfriando: frios,
-    ocupados_pelo_crm: ocupadosCrm,
-    horario_de_trabalho: c.agenda,
-  };
-  if (Array.isArray(args.ocupados_google)) {
-    if (dias.length > 7) throw new Falha('Para horários livres, peça no máximo 7 dias.');
-    const google = args.ocupados_google.map((o, i) => {
-      const a = Date.parse(o?.inicio); const b = Date.parse(o?.fim);
-      if (Number.isNaN(a) || Number.isNaN(b)) throw new Falha(`ocupados_google[${i}]: use inicio e fim com data, hora e fuso (ex.: 2026-11-12T14:00:00-03:00).`);
-      return { inicio: entrar(a), fim: entrar(b) };
-    });
-    r.horarios_livres = Object.fromEntries(dias.map((x) => [x, horariosLivres(x, [...google, ...ocupadosDoCRM(d.leads.filter((l) => !l.arquivado), x, c.agenda)], c.agenda, c.agora)]));
-    r.duracao_min = c.agenda.duracao;
-  } else {
-    r.horarios_livres = 'Para calcular, chame de novo com ocupados_google (os eventos do Google Agenda desses dias).';
+  if (fim < ini) throw new Falha('"fim" precisa ser depois de "inicio".');
+  if ((deISO(fim) - deISO(ini)) / 86400000 > 31) throw new Falha('Peça no máximo 31 dias de cada vez.');
+  const r = (n) => resumo(d, n);
+  const diasLista = [];
+  for (let dia = ini; dia <= fim; dia = somarDias(dia, 1)) {
+    const x = doDia(d.negociacoes, dia);
+    if (x.compromissos.length || x.presencial.length || x.escritorio.length) {
+      diasLista.push({ dia, compromissos_com_hora: x.compromissos.map(r), bloco_presencial_manha: x.presencial.map(r), bloco_escritorio_tarde: x.escritorio.map(r) });
+    }
   }
-  return r;
-}
-
-const CAMPOS_FICHA = ['origem', 'indicado_por', 'cidade', 'falou_decisor', 'decisor_nome', 'decisor_whatsapp', 'n_veiculos', 'veiculos_mais',
-  'n_segurados', 'seguradora', 'vencimento_seguro', 'nota_seguro', 'motivo_sem_seguro', 'bandeira', 'motivo_bandeira', 'motivo_nao', 'observacao', 'arquivado'];
-const CAMPOS_PUBLICOS = ['cnpj', 'razao_social', 'nome_fantasia', 'situacao_cadastral', 'data_abertura', 'socios', 'cnae', 'porte', 'endereco',
-  'telefones', 'instagram', 'maps_url', 'enriquecimento'];
-
-async function fichaLead(args, ctx) {
-  const d = await carregar(ctx.sb);
-  const c = contexto(ctx, d);
-  let l;
-  if (!vazio(args.lead_id)) l = acharLead(d, args.lead_id);
-  else if (!vazio(args.nome)) {
-    const exatos = d.leads.filter((x) => normalizar(x.empresa) === normalizar(args.nome));
-    const achados = exatos.length ? exatos : d.leads.filter((x) => parecido(args.nome, x.empresa));
-    if (!achados.length) return { encontrado: false, mensagem: `Nenhuma empresa parecida com "${args.nome}".` };
-    if (achados.length > 1) return { encontrado: false, varios: achados.slice(0, 10).map((x) => resumo(d, x, c)), mensagem: 'Mais de uma empresa: confirme qual.' };
-    [l] = achados;
-  } else throw new Falha('Informe lead_id ou nome.');
-  const cs = [...d.contatosDe(l.id)].sort((a, b) => String(a.data).localeCompare(String(b.data)));
-  const acao = d.acoes.find((a) => a.id === l.acao_id);
   return {
-    ...resumo(d, l, c),
-    etapa: rotuloEtapa(l.etapa),
-    pesquisa: Object.fromEntries(CAMPOS_FICHA.map((k) => [k, l[k] ?? null])),
-    dados_publicos: l.enriquecido_em ? { ...Object.fromEntries(CAMPOS_PUBLICOS.map((k) => [k, l[k] ?? null])), enriquecido_em: textoBrasilia(new Date(l.enriquecido_em)) } : null,
-    proximo_passo: l.data_proximo_passo ? { tipo: TIPOS_PROXIMO[l.proximo_tipo] || null, descricao: l.proximo_passo, data: l.data_proximo_passo, hora: l.hora_proximo_passo?.slice(0, 5) || null } : null,
-    retorno_por_intervalo: (() => { const r = retornoPorIntervalo(l, cs, d.config); return r ? { perfil: PERFIS[r.perfil], intervalo_dias: r.dias, volta_em: r.data } : null; })(),
-    google_event_id: l.google_event_id || null,
-    acao_de_vendas: acao ? nomeDaAcao(acao) : null,
-    abordado_em: textoBrasilia(new Date(l.criado_em)),
-    historico: cs.map((x) => ({ quando: textoBrasilia(new Date(x.data)), evento: EVENTOS[x.evento] || x.evento, etapa: rotuloEtapa(x.etapa),
-      falou_decisor: x.decisor, veiculos: x.veiculos, motivo: x.motivo, observacao: x.observacao })),
-    relacionados: d.leads.filter((x) => x.id === l.lead_pai_id || x.lead_pai_id === l.id).map((x) => ({ ...resumo(d, x, c), relacao: x.id === l.lead_pai_id ? 'lead principal' : 'veículos segurados' })),
+    hoje: c.hoje,
+    atrasadas: ini <= c.hoje ? atrasadas(d.negociacoes, c.hoje).map(r) : [],
+    sem_proximo_passo: semProximo(d.negociacoes).map(r),
+    dias: diasLista,
+    link: LINK_APP,
   };
 }
 
-async function buscarLeads(args, ctx) {
+function textoDe(d, n) {
+  const empresa = d.empresasPorId.get(n.empresa_id);
+  return [n.titulo, empresa?.nome, ...nomesPessoas(d, n).map((p) => p.nome)].filter(Boolean);
+}
+const bate = (texto, alvos) => {
+  const q = normalizar(texto);
+  return alvos.some((a) => parecido(texto, a) || (q.length >= 3 && normalizar(a).includes(q)));
+};
+
+async function buscar(args, ctx) {
+  conferir(args, 'mes', 'mes');
+  umDe(args, 'etapa', VALORES_ETAPA); umDe(args, 'status', ['aberta', 'ganha', 'perdida']);
   const d = await carregar(ctx.sb);
-  const c = contexto(ctx, d);
-  inteiro(args, 'min_veiculos', 0); inteiro(args, 'limite', 1, 50);
-  const etapa = args.etapa ? String(args.etapa).toLowerCase() : null;
-  const r = d.leads.filter((l) => (args.incluir_arquivados || !l.arquivado)
-    && (!args.texto || parecido(args.texto, l.empresa) || normalizar(l.empresa).includes(normalizar(args.texto)) || normalizar(l.decisor_nome).includes(normalizar(args.texto)))
-    && (!args.cidade || normalizar(l.cidade) === normalizar(args.cidade))
-    && (!etapa || l.etapa === etapa)
-    && (args.bandeira == null || !!l.bandeira === args.bandeira)
-    && (args.min_veiculos == null || (l.n_veiculos ?? -1) >= args.min_veiculos))
+  const limite = Math.min(Math.max(Number(args.limite) || 20, 1), 50);
+  const lista = d.negociacoes
+    .filter((n) => vazio(args.texto) || bate(args.texto, textoDe(d, n)))
+    .filter((n) => vazio(args.mes) || String(n.mes).slice(0, 7) === args.mes)
+    .filter((n) => vazio(args.etapa) || n.etapa === args.etapa)
+    .filter((n) => vazio(args.status) || n.status === args.status)
     .sort((a, b) => String(b.criado_em).localeCompare(String(a.criado_em)));
-  const limite = args.limite || 20;
-  return { total: r.length, mostrando: Math.min(r.length, limite), leads: r.slice(0, limite).map((l) => resumo(d, l, c)) };
+  return { total: lista.length, negociacoes: lista.slice(0, limite).map((n) => resumo(d, n)) };
 }
 
-async function acaoDeVendas(args, ctx) {
+async function ficha(args, ctx) {
   const d = await carregar(ctx.sb);
-  const c = contexto(ctx, d);
-  const mostrar = (dd, a) => {
-    const r = resumoAcao(a, dd.leads, dd.contatos);
-    return { acao_id: a.id, nome: nomeDaAcao(a), cidade: a.cidade, rua: a.endereco, quando: textoPeriodoAcao(r, a),
-      registros: r.registros, chegaram_a_mql: r.mql, chegaram_a_sql: r.sql, associados: r.associados };
+  let n;
+  if (!vazio(args.negociacao_id)) n = acharNeg(d, args.negociacao_id);
+  else if (!vazio(args.nome)) {
+    const xs = d.negociacoes.filter((x) => bate(args.nome, textoDe(d, x)))
+      .sort((a, b) => (a.status === 'aberta' ? 0 : 1) - (b.status === 'aberta' ? 0 : 1) || String(b.criado_em).localeCompare(String(a.criado_em)));
+    if (!xs.length) throw new Falha(`Nenhuma negociação com o nome "${args.nome}".`);
+    if (xs.length > 1) return { escolha: 'Há mais de uma; pergunte qual e chame de novo com o negociacao_id.', opcoes: xs.slice(0, 10).map((x) => resumo(d, x)) };
+    [n] = xs;
+  } else throw new Falha('Informe negociacao_id ou nome.');
+  const empresa = d.empresasPorId.get(n.empresa_id);
+  const cot = ultimaCotacao(n);
+  return {
+    ...resumo(d, n),
+    origem: rotuloOrigem(n.origem), indicado_por: n.indicado_por || null, criada_em: isoDoInstante(n.criado_em),
+    empresa: empresa ? { id: empresa.id, nome: empresa.nome, cidade: empresa.cidade, situacao: empresa.situacao || {} } : null,
+    pessoas: nomesPessoas(d, n).map((p) => ({ id: p.id, nome: p.nome, whatsapp: p.whatsapp || null, papel: p.papel || null })),
+    veiculos: (n.veiculos || []).map((v) => ({ descricao: v.descricao || null, qtd: Number(v.qtd) > 0 ? Number(v.qtd) : 1, uso: v.tipo === 'empresa' ? 'trabalho' : 'pessoal', adesao: v.adesao ?? null })),
+    ultima_cotacao: cot ? { plano: cot.plano || null, mensalidade: cot.mensalidade ?? null, data: cot.criada_em ? String(cot.criada_em).slice(0, 10) : null } : null,
+    resumo_anterior: n.resumo_anterior || null, apoio: n.apoio || null,
+    historico: d.interacoesDe(n.id).map((i) => ({ dia: isoDoInstante(i.data), tipo: i.tipo ? tipoDe(i.tipo).rotulo : null, etapa: rotuloEtapa(i.etapa),
+      resultado: i.resultado, anotacao: i.anotacao || null, so_para_mim: Boolean(i.privada) })),
+    link: LINK_APP,
   };
-  if (args.operacao === 'criar') {
-    if (vazio(args.cidade)) return { salvo: false, falta: ['Cidade'] };
-    const ops = await executar(ctx, d, opsNovaAcao({ cidade: args.cidade, endereco: args.rua }, d.acoes, c.agora), args.id_operacao);
-    const depois = aplicar(d, ops);
-    return { salvo: true, ativa: mostrar(depois, acaoAtiva(depois.acoes)), finalizadas: ops.length - 1 };
-  }
-  const a = acaoAtiva(d.acoes);
-  return a && !a.finalizada_em ? { ativa: mostrar(d, a) } : { ativa: null, mensagem: 'Nenhuma ação de vendas ativa.' };
-}
-
-async function corrigirLead(args, ctx) {
-  const d = await carregar(ctx.sb);
-  const c = contexto(ctx, d);
-  const lead = acharLead(d, args.lead_id);
-  const { lead_id, id_operacao, data, hora, ...campos } = args;
-  conferir(args, 'data', 'data'); conferir(args, 'hora', 'hora');
-  if (!Object.keys(campos).length && vazio(data) && vazio(hora)) return { salvo: false, falta: ['O que corrigir'] };
-  let ops = Object.keys(campos).length ? opsEditarLead(lead, formDe(campos, pesquisaDoLead(lead))) : [{ tabela: 'leads', linha: limparLead(lead) }];
-  if (!vazio(data) || !vazio(hora)) {
-    const linha = { ...ops[0].linha };
-    if (!vazio(data)) linha.data_proximo_passo = data;
-    if (!vazio(hora)) linha.hora_proximo_passo = hora;
-    if (!linha.data_proximo_passo) throw new Falha('Para marcar hora, informe também a data.');
-    if (!linha.proximo_tipo) Object.assign(linha, { proximo_tipo: 'retorno', proximo_passo: 'Retorno' });
-    ops = [{ tabela: 'leads', linha }];
-  }
-  ops = await executar(ctx, d, ops, id_operacao);
-  return respostaGravacao(d, ops, c);
 }
 
 async function numeros(args, ctx) {
+  conferir(args, 'inicio', 'data'); conferir(args, 'fim', 'data'); conferir(args, 'mes', 'mes');
   const d = await carregar(ctx.sb);
   const c = contexto(ctx, d);
-  conferir(args, 'referencia', 'data');
-  const tipo = args.periodo === 'mes' ? 'mes' : 'semana';
-  const p = periodo(tipo, args.referencia || c.hoje);
-  const ids = args.cidade ? new Set(d.leads.filter((l) => normalizar(l.cidade) === normalizar(args.cidade)).map((l) => l.id)) : null;
-  const f = funil(ids ? d.contatos.filter((x) => ids.has(x.lead_id)) : d.contatos, p);
-  const metas = metasDo(d.config, tipo);
-  const esperado = esperadoAteHoje(p, c.hoje);
-  const real = { leads: f.leads, mql: f.mql, sql: f.sql, vendas: f.vendas, associados: f.associados };
-  const ritmo = Object.fromEntries(Object.entries(metas).map(([k, m]) => [k, {
-    meta: m, real: real[k], esperado_ate_hoje: m == null ? null : Math.round(m * esperado * 10) / 10,
-    status: m == null ? 'sem meta' : real[k] >= m * esperado ? 'no ritmo' : 'abaixo do ritmo',
-  }]));
-  const pass = passagens(f, taxasDasMetas(metas, f.taxas.veic_por_cotacao));
+  const p = !vazio(args.inicio) ? { ini: args.inicio, fim: args.fim || args.inicio } : periodoDoMes(args.mes ? `${args.mes}-01` : mesDe(c.hoje));
+  if (p.fim < p.ini) throw new Falha('"fim" precisa ser depois de "inicio".');
+  const metas = d.config?.metas || {};
+  const base = { negs: d.negociacoes, interacoes: d.interacoes, metas, ini: p.ini, fim: p.fim, hoje: c.hoje, dias: c.dias };
+  const funil = funilMetas(base);
+  const q = quadroGeral({ ...base, diario: d.diario, padrao: c.padrao });
+  const r = resumoDoPeriodo({ negs: d.negociacoes, interacoes: d.interacoes, diario: d.diario, padrao: c.padrao, ini: p.ini, fim: p.fim, funil, d: q });
   return {
-    periodo: { tipo, de: p.ini, ate_antes_de: p.fim, rotulo: p.rotulo }, cidade: args.cidade || null,
-    funil: f, ritmo,
-    gargalo: pass.find((x) => x.gargalo)?.rotulo || null,
-    passagens: pass.map(({ rotulo, real: r, esperada, amostra, poucos }) => ({ rotulo, real: r, esperada, amostra, amostra_pequena: poucos })),
-    mercado: mercado(d.leads, d.contatos, p, args.cidade || null),
+    periodo: { de: p.ini, ate: p.fim },
+    funil: funil.map((l) => ({ etapa: l.rotulo, unidade: l.unidade, meta: l.meta, feito: l.feito,
+      esperado_ate_agora: l.esperado == null ? null : Math.round(l.esperado * 10) / 10, projecao: l.projecao == null ? null : Math.round(l.projecao) })),
+    captados: r.captados.length, por_tipo_de_cliente: r.porContexto, por_canal: r.porOrigem, contatos: r.contatos,
+    vendas: r.vendas, perdidas: r.perdidas, retomadas_criadas: r.retomadas, despesas: r.despesas,
+    pedidos_de_apoio: r.apoio.map((a) => a.titulo),
   };
 }
 
-async function dadosParaArquivo(args, ctx) {
+// ---------- ações de gravação ----------
+const VEICULO = (v, padrao) => {
+  const qtd = Number.isInteger(v?.qtd) && v.qtd > 0 ? v.qtd : 1;
+  if (v?.uso && !['trabalho', 'pessoal'].includes(v.uso)) throw new Falha('"uso" do veículo deve ser trabalho ou pessoal.');
+  return { id: novoId(), descricao: limpo(v?.descricao) || '', qtd, tipo: v?.uso === 'trabalho' ? 'empresa' : 'pessoal', adesao: Number(v?.adesao) > 0 ? Number(v.adesao) : padrao };
+};
+
+async function novaNegociacao(args, ctx) {
+  umDe(args, 'contexto', CONTEXTOS.map((x) => x.valor)); umDe(args, 'origem', VALORES_ORIGEM); umDe(args, 'etapa', VALORES_ETAPA);
+  conferir(args, 'contato_data', 'data'); conferir(args, 'contato_hora', 'hora');
   const d = await carregar(ctx.sb);
   const c = contexto(ctx, d);
-  conferir(args, 'inicio', 'data'); conferir(args, 'fim', 'data');
-  const ini = args.inicio || somarDias(c.hoje, -30);
-  const fim = args.fim || c.hoje;
-  const diaDe = (t) => hojeISO(new Date(t));
-  const cs = d.contatos.filter((x) => diaDe(x.data) >= ini && diaDe(x.data) <= fim);
-  const comContato = new Set(cs.map((x) => x.lead_id));
-  const leads = d.leads.filter((l) => (comContato.has(l.id) || (diaDe(l.criado_em) >= ini && diaDe(l.criado_em) <= fim))
-    && (!args.cidade || normalizar(l.cidade) === normalizar(args.cidade))
-    && (!args.etapa || l.etapa === args.etapa));
-  const ids = new Set(leads.map((l) => l.id));
-  const nome = new Map(d.leads.map((l) => [l.id, l.empresa]));
-  return {
-    periodo: { inicio: ini, fim },
-    leads: leads.map((l) => ({ lead_id: l.id, empresa: l.empresa, etapa: rotuloEtapa(l.etapa), ...Object.fromEntries(CAMPOS_FICHA.map((k) => [k, l[k] ?? null])),
-      ...Object.fromEntries(CAMPOS_PUBLICOS.map((k) => [k, l[k] ?? null])),
-      proximo_tipo: TIPOS_PROXIMO[l.proximo_tipo] || null, data_proximo_passo: l.data_proximo_passo, hora_proximo_passo: l.hora_proximo_passo?.slice(0, 5) || null,
-      abordado_em: textoBrasilia(new Date(l.criado_em)) })),
-    contatos: cs.filter((x) => ids.has(x.lead_id)).sort((a, b) => String(a.data).localeCompare(String(b.data)))
-      .map((x) => ({ empresa: nome.get(x.lead_id), lead_id: x.lead_id, quando: textoBrasilia(new Date(x.data)), evento: EVENTOS[x.evento] || x.evento,
-        etapa: rotuloEtapa(x.etapa), falou_decisor: x.decisor, veiculos: x.veiculos, motivo: x.motivo, observacao: x.observacao })),
-  };
+  const pessoaExistente = !vazio(args.pessoa_id) ? d.pessoasPorId.get(args.pessoa_id) : null;
+  const empresaExistente = !vazio(args.empresa_id) ? d.empresasPorId.get(args.empresa_id) : null;
+  if (!vazio(args.pessoa_id) && !pessoaExistente) throw new Falha(`Pessoa ${args.pessoa_id} não encontrada.`);
+  if (!vazio(args.empresa_id) && !empresaExistente) throw new Falha(`Empresa ${args.empresa_id} não encontrada.`);
+  const falta = [];
+  if (!pessoaExistente && !empresaExistente && vazio(args.pessoa_nome) && vazio(args.empresa_nome)) falta.push('pessoa_nome ou empresa_nome');
+  const proximo = proximoDosArgs(args);
+  if (!proximo) falta.push('próximo passo (proximo_data ou proximo_mes, e proximo_tipo)');
+  if (falta.length) return { salvo: false, falta };
+
+  // Antes de criar pessoa/empresa nova: nomes parecidos já cadastrados (o usuário confirma se é outra).
+  if (!args.mesmo_assim_nova) {
+    const ps = !pessoaExistente && !vazio(args.pessoa_nome) ? d.pessoas.filter((p) => parecido(args.pessoa_nome, p.nome)) : [];
+    const es = !empresaExistente && !vazio(args.empresa_nome) ? d.empresas.filter((e) => parecido(args.empresa_nome, e.nome)) : [];
+    if (ps.length || es.length) {
+      const negsDe = (f) => d.negociacoes.filter(f).slice(0, 5).map((n) => resumo(d, n));
+      return {
+        salvo: false,
+        parecidos: {
+          pessoas: ps.slice(0, 5).map((p) => ({ pessoa_id: p.id, nome: p.nome, whatsapp: p.whatsapp || null, negociacoes: negsDe((n) => (n.pessoa_ids || []).includes(p.id)) })),
+          empresas: es.slice(0, 5).map((e) => ({ empresa_id: e.id, nome: e.nome, cidade: e.cidade, negociacoes: negsDe((n) => n.empresa_id === e.id) })),
+        },
+        proximo: 'Pergunte ao usuário: se for a mesma, chame de novo com pessoa_id/empresa_id; se for outra, com mesmo_assim_nova: true.',
+      };
+    }
+  }
+
+  const origem = args.origem || 'pap';
+  const empresa = empresaExistente || (!vazio(args.empresa_nome) ? { nome: args.empresa_nome, cidade: limpo(args.empresa_cidade) || d.acaoAtiva?.cidade || null } : null);
+  const pessoa = pessoaExistente || (!vazio(args.pessoa_nome) ? { nome: args.pessoa_nome, whatsapp: limpo(args.pessoa_whatsapp), papel: limpo(args.pessoa_papel) } : null);
+  const ops = opsNovaNegociacao({
+    pessoa, empresa,
+    neg: { titulo: limpo(args.titulo), contexto: args.contexto || (empresa ? 'PJ' : 'PF'), origem, indicado_por: origem === 'indicacao' ? limpo(args.indicado_por) : null,
+      etapa: args.etapa || 'abordagem', veiculos: (args.veiculos || []).map((v) => VEICULO(v, c.padrao)),
+      acao_id: origem === 'pap' ? d.acaoAtiva?.id || null : null },
+    interacao: { anotacao: limpo(args.anotacao), privada: Boolean(args.so_para_mim), tipo: origem === 'pap' ? 'pap' : null,
+      data: momentoDoContato(args.contato_data || null, args.contato_hora || null, c.agora) },
+    proximo, dias: c.dias, agora: c.agora,
+  });
+  // A pessoa nova fica ligada à empresa (nova ou existente), como no app.
+  const empId = ops.find((o) => o.tabela === 'negociacoes').linha.empresa_id;
+  for (const o of ops) if (o.tabela === 'pessoas' && !o.linha.empresa_id) o.linha.empresa_id = empId;
+  return responder(ctx, d, ops, args.id_operacao, null);
 }
 
-async function vincularEvento(args, ctx) {
+async function registrarContato(args, ctx) {
+  umDe(args, 'tipo', VALORES_TIPO); umDe(args, 'ate_onde', VALORES_ETAPA);
+  conferir(args, 'contato_data', 'data'); conferir(args, 'contato_hora', 'hora');
   const d = await carregar(ctx.sb);
-  const lead = acharLead(d, args.lead_id);
-  const id = vazio(args.google_event_id) ? null : String(args.google_event_id).trim();
-  await executar(ctx, d, [{ tabela: 'leads', linha: { ...limparLead(lead), google_event_id: id } }], args.id_operacao);
-  return { salvo: true, lead_id: lead.id, empresa: lead.empresa, google_event_id: id };
+  const c = contexto(ctx, d);
+  const n = acharNeg(d, args.negociacao_id);
+  aberta(n);
+  if (args.ate_onde === 'venda') throw new Falha('Venda concretizada: use marcar_venda.');
+  const proximo = proximoDosArgs(args);
+  if (!proximo) return { salvo: false, falta: ['próximo passo (proximo_data ou proximo_mes, e proximo_tipo)'] };
+  const ops = opsInteracao(n, { tipo: args.tipo || null, etapa: args.ate_onde || n.etapa, anotacao: limpo(args.anotacao), privada: Boolean(args.so_para_mim),
+    proximo, dias: c.dias, quando: momentoDoContato(args.contato_data || null, args.contato_hora || null, c.agora), agora: c.agora });
+  const voltou = args.ate_onde && ordemEtapa(args.ate_onde) < ordemEtapa(n.etapa);
+  return responder(ctx, d, ops, args.id_operacao, n.id, voltou ? { aviso: `A etapa não volta: o card continua em ${rotuloEtapa(n.etapa)}.` } : {});
+}
+
+async function remarcar(args, ctx) {
+  const d = await carregar(ctx.sb);
+  const c = contexto(ctx, d);
+  const n = acharNeg(d, args.negociacao_id);
+  aberta(n);
+  const proximo = proximoDosArgs(args);
+  if (!proximo) return { salvo: false, falta: ['nova data (proximo_data ou proximo_mes)'] };
+  const ops = opsRemarcar(n, { ...proximo, tipo: proximo.tipo || n.proximo_tipo }, c.dias, { motivo: limpo(args.motivo), agora: c.agora });
+  return responder(ctx, d, ops, args.id_operacao, n.id);
+}
+
+async function marcarVenda(args, ctx) {
+  const d = await carregar(ctx.sb);
+  const c = contexto(ctx, d);
+  const n = acharNeg(d, args.negociacao_id);
+  aberta(n);
+  if (args.valor_mensal != null && !(Number(args.valor_mensal) >= 0)) throw new Falha('"valor_mensal" deve ser um número.');
+  const ops = opsGanhou(n, { anotacao: limpo(args.anotacao), valor_mensal: args.valor_mensal == null ? undefined : Number(args.valor_mensal), agora: c.agora });
+  return responder(ctx, d, ops, args.id_operacao, n.id);
+}
+
+async function marcarPerda(args, ctx) {
+  conferir(args, 'retomada_mes', 'mes');
+  const d = await carregar(ctx.sb);
+  const c = contexto(ctx, d);
+  const n = acharNeg(d, args.negociacao_id);
+  aberta(n);
+  if (vazio(args.motivo)) return { salvo: false, falta: ['motivo'], motivos_comuns: MOTIVOS_PERDA };
+  const ja = d.negociacoes.find((x) => x.retomada_de === n.id && x.status === 'aberta');
+  const querRetomada = !vazio(args.retomada_mes) && !ja;
+  if (querRetomada && args.retomada_mes < mesDe(c.hoje).slice(0, 7)) throw new Falha('"retomada_mes" não pode ser um mês que já passou.');
+  const resumoTxt = querRetomada ? resumoSimples(n, { interacoes: d.interacoesDe(n.id).filter((i) => !i.privada), pessoas: nomesPessoas(d, n),
+    empresa: d.empresasPorId.get(n.empresa_id) || null, motivo: limpo(args.motivo) }) : null;
+  const ops = opsPerdeu(n, { motivo: limpo(args.motivo), anotacao: limpo(args.anotacao), retomada: querRetomada ? { mes: `${args.retomada_mes}-01` } : null,
+    resumo: resumoTxt, dias: c.dias, agora: c.agora });
+  const estaveis = await executar(ctx, d, ops, args.id_operacao);
+  const depois = aplicar(d, estaveis);
+  const nova = estaveis.filter((o) => o.tabela === 'negociacoes').map((o) => depois.negociacoes.find((x) => x.id === o.linha.id)).find((x) => x.id !== n.id);
+  return {
+    salvo: true,
+    negociacao: resumo(depois, depois.negociacoes.find((x) => x.id === n.id)),
+    retomada: nova ? resumo(depois, nova) : null,
+    ...(ja && !vazio(args.retomada_mes) ? { aviso: `Já existe uma retomada aberta desta negociação (quadro de ${String(ja.mes).slice(0, 7)}); não foi criada outra.` } : {}),
+  };
 }
 
 // ---------- definições (o que o Claude vê) ----------
 const ID_OP = { type: 'string', description: 'Só para repetir uma gravação que falhou no meio: o id_operacao que veio no erro. Não invente.' };
 const DATA = { type: 'string', description: 'AAAA-MM-DD' };
-const HORA = { type: 'string', description: 'HH:MM (24h, horário de Brasília)' };
-const PESQUISA = {
-  falou_decisor: { type: 'boolean', description: 'Falou com quem decide sobre os veículos?' },
-  decisor_nome: { type: 'string' }, decisor_whatsapp: { type: 'string', description: 'Só números, com DDD' },
-  veiculos: { type: 'integer', minimum: 0, description: 'Quantos veículos a empresa tem' },
-  veiculos_mais: { type: 'boolean', description: 'true se só sabe que são 4 ou mais (sem o número exato)' },
-  segurados: { type: 'integer', minimum: 0, description: 'Quantos desses têm seguro/proteção' },
-  motivo_sem_seguro: { type: 'string', description: `Por que não protegeu: ${MOTIVOS_SEM_SEGURO.filter((x) => x !== 'Outro').join(' | ')} | outro texto` },
-  agendou_reuniao: { type: 'boolean', description: 'Se há veículo sem seguro: marcou reunião?' },
-  seguradora: { type: 'string' }, vencimento: { type: 'string', description: 'Mês do vencimento do seguro, AAAA-MM' },
-  nota: { type: 'integer', minimum: 0, maximum: 5, description: 'Nota de 0 a 5 que o cliente dá ao seguro atual' },
-  data: { ...DATA, description: 'Data do retorno/reunião (AAAA-MM-DD)' }, hora: HORA,
-  observacao: { type: 'string', description: 'Anotação do vendedor, com as palavras dele' },
-  criar_lead_segurados: { type: 'boolean', description: 'Parte segurada: criar um 2º lead só com os segurados para o vencimento (padrão true)' },
+const PROXIMO = {
+  proximo_tipo: { type: 'string', enum: VALORES_TIPO, description: `Natureza do próximo passo: ${TIPOS.map((t) => `${t.valor} (${t.rotulo})`).join(', ')}` },
+  proximo_data: { ...DATA, description: 'Dia do próximo passo (AAAA-MM-DD)' },
+  proximo_hora: { type: 'string', description: 'HH:MM (24h, Brasília). Só se houver hora marcada com a pessoa (vira compromisso no Google Agenda)' },
+  proximo_mes: { type: 'string', description: 'AAAA-MM: em vez de dia, joga para o dia 1º útil desse mês (sem hora)' },
+};
+const CONTATO = {
+  contato_data: { ...DATA, description: 'Quando a conversa aconteceu (padrão: agora). Nunca no futuro' },
+  contato_hora: { type: 'string', description: 'HH:MM da conversa (opcional)' },
+  anotacao: { type: 'string', description: 'O que o consultor contou, com as palavras dele' },
+  so_para_mim: { type: 'boolean', description: 'true: anotação privada (não vai para os gestores nem para a IA)' },
 };
 const LEITURA = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 const ESCRITA = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
+const ETAPAS_TXT = ETAPAS.map((e) => `${e.valor} (${e.rotulo})`).join(' → ');
 
 export const FERRAMENTAS = [
   {
-    name: 'registrar_visita', title: 'Registrar visita', annotations: ESCRITA, executar: registrarVisita,
-    description: 'Registra a visita (abordagem) a uma empresa NOVA na ação de vendas ativa; a cidade vem da ação. '
-      + 'Confirme com o usuário (leia de volta) antes de chamar. Se faltar algo, devolve "falta" sem gravar. '
-      + 'Se houver empresa de nome parecido, devolve "parecidos" sem gravar. Depois de salvo, devolve o que fazer no Google Agenda.',
-    inputSchema: obj({
-      empresa: { type: 'string' }, origem: { type: 'string', enum: ['abordagem', 'indicacao'] }, indicado_por: { type: 'string' },
-      ...PESQUISA, mesmo_assim_nova: { type: 'boolean', description: 'true só depois que o usuário confirmar que não é a mesma empresa dos "parecidos"' },
-      id_operacao: ID_OP,
-    }, ['empresa']),
+    name: 'agenda', title: 'Agenda', annotations: LEITURA, executar: agenda,
+    description: 'O que está marcado num dia ou intervalo (padrão: hoje): compromissos com hora, bloco presencial (manhã) e de escritório (tarde), '
+      + 'negociações atrasadas e as abertas sem próximo passo. Só leitura.',
+    inputSchema: obj({ inicio: DATA, fim: DATA }),
   },
   {
-    name: 'registrar_contato', title: 'Registrar contato', annotations: ESCRITA, executar: registrarContato,
-    description: 'Registra um contato com um lead que já existe. tipo: "relacionamento" (anotação curta + próxima data opcional; não muda a etapa); '
-      + '"retorno_pesquisa" (só em Lead: refaz a pesquisa da visita); ou a ação da etapa: em MQL "sql" (reunião feita, em cotação; veiculos cotados), '
-      + '"no_show" (reunião não aconteceu; nova data e hora), "retorno" (remarcar), "perda"; em SQL "venda" (veiculos vendidos), "retorno" (seguir negociando), "perda"; '
-      + 'em Venda "associado" (contrato assinado; veiculos), "retorno" (cobrar assinatura), "perda". Confirme com o usuário antes. '
-      + 'Devolve o que fazer no Google Agenda (criar, mover ou cancelar).',
+    name: 'buscar', title: 'Buscar negociações', annotations: LEITURA, executar: buscar,
+    description: 'Lista resumida de negociações (cards) por texto (título, empresa ou pessoa; tolera nomes parecidos), mês do quadro, etapa e situação.',
     inputSchema: obj({
-      lead_id: { type: 'string' },
-      tipo: { type: 'string', enum: ['relacionamento', 'retorno_pesquisa', 'sql', 'no_show', 'retorno', 'venda', 'associado', 'perda'] },
-      ...PESQUISA,
-      veiculos: { type: 'integer', minimum: 0, description: 'Em retorno_pesquisa: veículos da empresa. Em sql/venda/associado: veículos cotados/vendidos/no contrato.' },
-      motivo: { type: 'string', description: 'Na perda: o motivo, com as palavras do usuário' },
-      id_operacao: ID_OP,
-    }, ['lead_id', 'tipo']),
-  },
-  {
-    name: 'agenda', title: 'Quem procurar', annotations: LEITURA, executar: agenda,
-    description: 'Quem procurar num dia ou intervalo (padrão: hoje): atrasados, compromissos marcados (com hora), retornos por intervalo de relacionamento e '
-      + 'negociações esfriando, cada um com a situação do lead. Mostra os horários já ocupados pelo CRM. Para oferecer horários livres, '
-      + 'leia antes os eventos do Google Agenda desses dias e passe-os em ocupados_google. Só leitura; não sugere o que fazer.',
-    inputSchema: obj({
-      inicio: DATA, fim: DATA,
-      ocupados_google: { type: 'array', description: 'Eventos ocupados do Google Agenda no período', items: obj({ inicio: { type: 'string', description: 'ISO com fuso' }, fim: { type: 'string' } }, ['inicio', 'fim']) },
+      texto: { type: 'string' }, mes: { type: 'string', description: 'AAAA-MM (mês do quadro)' },
+      etapa: { type: 'string', enum: VALORES_ETAPA }, status: { type: 'string', enum: ['aberta', 'ganha', 'perdida'] },
+      limite: { type: 'integer', minimum: 1, maximum: 50 },
     }),
   },
   {
-    name: 'ficha_lead', title: 'Ficha do lead', annotations: LEITURA, executar: fichaLead,
-    description: 'Tudo sobre um lead: situação, pesquisa, dados públicos (enriquecimento), etapa, histórico de contatos, próximo passo, retorno por intervalo e id do evento no Google. Por lead_id ou nome.',
-    inputSchema: obj({ lead_id: { type: 'string' }, nome: { type: 'string' } }),
-  },
-  {
-    name: 'buscar_leads', title: 'Buscar leads', annotations: LEITURA, executar: buscarLeads,
-    description: 'Lista resumida de leads por texto (nome da empresa ou do decisor, tolera nomes parecidos), cidade, etapa, bandeira e nº mínimo de veículos.',
-    inputSchema: obj({
-      texto: { type: 'string' }, cidade: { type: 'string' },
-      etapa: { type: 'string', enum: ['lead', 'mql', 'sql', 'venda', 'associado', 'perdido'] },
-      bandeira: { type: 'boolean', description: 'true: só com 🚩; false: só sem' }, min_veiculos: { type: 'integer', minimum: 0 },
-      incluir_arquivados: { type: 'boolean' }, limite: { type: 'integer', minimum: 1, maximum: 50 },
-    }),
-  },
-  {
-    name: 'acao_de_vendas', title: 'Ação de vendas', annotations: ESCRITA, executar: acaoDeVendas,
-    description: 'operacao "consultar": mostra a ação de vendas ativa (cidade/rua da prospecção) e o resumo. operacao "criar": cria uma nova (finaliza as abertas); confirme antes.',
-    inputSchema: obj({ operacao: { type: 'string', enum: ['consultar', 'criar'] }, cidade: { type: 'string' }, rua: { type: 'string' }, id_operacao: ID_OP }, ['operacao']),
-  },
-  {
-    name: 'corrigir_lead', title: 'Corrigir lead', annotations: ESCRITA, executar: corrigirLead,
-    description: 'Corrige dados de um lead sem criar evento no funil (nome, decisor, WhatsApp, veículos, seguro, observação) ou a data/hora do próximo passo. '
-      + 'Mande só os campos a corrigir. Confirme antes. Se a data/hora mudar, devolve o evento do Google a mover.',
-    inputSchema: obj({
-      lead_id: { type: 'string' }, empresa: { type: 'string' }, origem: { type: 'string', enum: ['abordagem', 'indicacao'] }, indicado_por: { type: 'string' },
-      ...Object.fromEntries(Object.entries(PESQUISA).filter(([k]) => !['agendou_reuniao', 'criar_lead_segurados'].includes(k))),
-      data: { ...DATA, description: 'Nova data do próximo passo' }, hora: { ...HORA, description: 'Nova hora do próximo passo' },
-      id_operacao: ID_OP,
-    }, ['lead_id']),
+    name: 'ficha', title: 'Ficha da negociação', annotations: LEITURA, executar: ficha,
+    description: 'Tudo sobre uma negociação: pessoas e telefones, empresa e proteção atual, veículos, última cotação, próximo passo e o histórico de conversas. Por negociacao_id ou nome.',
+    inputSchema: obj({ negociacao_id: { type: 'string' }, nome: { type: 'string' } }),
   },
   {
     name: 'numeros', title: 'Números', annotations: LEITURA, executar: numeros,
-    description: 'Funil (Lead > MQL > SQL > Venda > Associado), metas e ritmo, gargalo e leitura do mercado (seguradoras, notas, motivos) da semana ou do mês.',
-    inputSchema: obj({ periodo: { type: 'string', enum: ['semana', 'mes'] }, referencia: { ...DATA, description: 'Um dia do período (padrão: hoje)' }, cidade: { type: 'string' } }),
+    description: `Painel de um período (padrão: mês atual): funil ${ETAPAS.map((e) => e.rotulo).join(' → ')} com meta, feito, esperado até agora e projeção; `
+      + 'captados por tipo de cliente e canal, contatos, vendas (placas e adesão), perdidas e motivos, despesas. Só leitura; não sugere o que fazer.',
+    inputSchema: obj({ mes: { type: 'string', description: 'AAAA-MM' }, inicio: DATA, fim: DATA }),
   },
   {
-    name: 'dados_para_arquivo', title: 'Dados para planilha', annotations: LEITURA, executar: dadosParaArquivo,
-    description: 'Linhas de leads e contatos de um período (padrão: últimos 30 dias) para montar planilha ou documento na conversa.',
-    inputSchema: obj({ inicio: DATA, fim: DATA, cidade: { type: 'string' }, etapa: { type: 'string', enum: ['lead', 'mql', 'sql', 'venda', 'associado', 'perdido'] } }),
+    name: 'nova_negociacao', title: 'Nova negociação', annotations: ESCRITA, executar: novaNegociacao,
+    description: 'Cria um card (negociação) com a pessoa e/ou a empresa, a primeira conversa e o próximo passo (obrigatório). '
+      + `Etapa = até onde a conversa chegou: ${ETAPAS_TXT}. Confirme com o usuário (leia de volta) antes de chamar. `
+      + 'Se faltar algo, devolve "falta" sem gravar; se houver pessoa ou empresa de nome parecido, devolve "parecidos" sem gravar. '
+      + 'Com hora marcada, devolve o evento para criar no Google Agenda.',
+    inputSchema: obj({
+      pessoa_nome: { type: 'string' }, pessoa_whatsapp: { type: 'string', description: 'Só números, com DDD' }, pessoa_papel: { type: 'string', description: 'dono, sócio, gerente…' },
+      pessoa_id: { type: 'string', description: 'Pessoa já cadastrada (de "parecidos")' },
+      empresa_nome: { type: 'string' }, empresa_cidade: { type: 'string', description: 'Padrão: cidade da ação de vendas ativa' },
+      empresa_id: { type: 'string', description: 'Empresa já cadastrada (de "parecidos")' },
+      titulo: { type: 'string', description: 'Nome do card (padrão: empresa ou pessoa)' },
+      contexto: { type: 'string', enum: CONTEXTOS.map((x) => x.valor), description: 'Padrão: PJ com empresa, PF sem' },
+      origem: { type: 'string', enum: VALORES_ORIGEM, description: 'Canal (padrão pap)' }, indicado_por: { type: 'string' },
+      etapa: { type: 'string', enum: VALORES_ETAPA, description: 'Até onde a conversa chegou (padrão abordagem)' },
+      veiculos: { type: 'array', items: obj({ descricao: { type: 'string' }, qtd: { type: 'integer', minimum: 1 }, uso: { type: 'string', enum: ['trabalho', 'pessoal'] }, adesao: { type: 'number', minimum: 0 } }) },
+      ...CONTATO, ...PROXIMO,
+      mesmo_assim_nova: { type: 'boolean', description: 'true só depois que o usuário confirmar que não é a mesma pessoa/empresa dos "parecidos"' },
+      id_operacao: ID_OP,
+    }),
   },
   {
-    name: 'vincular_evento', title: 'Vincular evento do Google', annotations: { ...ESCRITA, idempotentHint: true }, executar: vincularEvento,
-    description: 'Guarda no lead o id do evento do Google Agenda que você criou (ou limpa com null depois de cancelar).',
-    inputSchema: obj({ lead_id: { type: 'string' }, google_event_id: { type: ['string', 'null'] }, id_operacao: ID_OP }, ['lead_id', 'google_event_id']),
+    name: 'registrar_contato', title: 'Registrar contato / avançar', annotations: ESCRITA, executar: registrarContato,
+    description: `Registra uma conversa num card aberto: tipo, até onde chegou (${ETAPAS_TXT}; nunca volta), anotação e o próximo passo (obrigatório). `
+      + 'Venda: use marcar_venda; perda: marcar_perda; só mudar a data sem conversa: remarcar. Confirme com o usuário antes.',
+    inputSchema: obj({ negociacao_id: { type: 'string' }, tipo: { type: 'string', enum: VALORES_TIPO, description: 'Como foi a conversa' },
+      ate_onde: { type: 'string', enum: VALORES_ETAPA.filter((e) => e !== 'venda') }, ...CONTATO, ...PROXIMO, id_operacao: ID_OP }, ['negociacao_id']),
+  },
+  {
+    name: 'remarcar', title: 'Remarcar', annotations: ESCRITA, executar: remarcar,
+    description: 'Muda a data do próximo passo sem registrar conversa (nada aconteceu). O motivo, se houver, fica no histórico como "Remarcado". Confirme antes.',
+    inputSchema: obj({ negociacao_id: { type: 'string' }, motivo: { type: 'string' }, ...PROXIMO, id_operacao: ID_OP }, ['negociacao_id']),
+  },
+  {
+    name: 'marcar_venda', title: 'Venda concretizada', annotations: ESCRITA, executar: marcarVenda,
+    description: 'Encerra o card como venda concretizada (ganha). Confirme antes.',
+    inputSchema: obj({ negociacao_id: { type: 'string' }, anotacao: { type: 'string' }, valor_mensal: { type: 'number', minimum: 0 }, id_operacao: ID_OP }, ['negociacao_id']),
+  },
+  {
+    name: 'marcar_perda', title: 'Negociação perdida', annotations: ESCRITA, executar: marcarPerda,
+    description: `Encerra o card como perdido, com o motivo (comuns: ${MOTIVOS_PERDA.join(' | ')}; ou o texto do usuário). `
+      + 'Com retomada_mes, já cria a nova negociação nesse mês, na mesma etapa, com o resumo da anterior (não cria uma 2ª se já houver). Confirme antes.',
+    inputSchema: obj({ negociacao_id: { type: 'string' }, motivo: { type: 'string' }, anotacao: { type: 'string' },
+      retomada_mes: { type: 'string', description: 'AAAA-MM (opcional)' }, id_operacao: ID_OP }, ['negociacao_id']),
   },
 ];
 
@@ -518,3 +428,4 @@ export async function chamar(nome, args, ctx) {
     return { erro: `Erro inesperado: ${e?.message || e}. Nada foi confirmado como salvo.` };
   }
 }
+
