@@ -5,11 +5,15 @@ Projetos: `crm/` (micro CRM de prospecção — PWA Next.js + Supabase + Vercel)
 
 ## Branch
 
-O CRM vive na branch **`claude/youthful-thompson-048mjl`** (o `main` não tem o CRM; não há PR, o
-usuário não quer PR/merge por enquanto). Se a sessão recebeu outra branch de trabalho, **comece dela a
-partir desta**: `git fetch origin claude/youthful-thompson-048mjl && git checkout -B <sua-branch>
-origin/claude/youthful-thompson-048mjl`, e trabalhe/empurre na sua branch. Faça deploy a partir da
-branch onde está o código (ver Deploy).
+Casa do código: **`main`** (dez/2026, migração em andamento). A `main` recebeu todo o trabalho da branch
+`ccr-e4cdcbe4-x9r4lu`, que **continua sendo a fonte da produção** até o usuário dizer que a `main` está pronta.
+- Toda sessão nova começa da `main`: `git fetch origin main && git checkout -B <sua-branch> origin/main`.
+  Ao fim de cada etapa aprovada, junte na `main` (fast-forward) **e** na `ccr-e4cdcbe4-x9r4lu`, para as duas não se separarem.
+- **Não apague a `ccr-e4cdcbe4-x9r4lu`** (pedido do usuário). As branches antigas (`claude/youthful-thompson-048mjl`,
+  `ccr-1150bdfb-bm1hz9`, `visual-ios`) já estão contidas na `main` e serão apagadas só no fim da migração.
+- `crm/vercel.json` e `ficha-empresa/vercel.json` têm `git.deploymentEnabled.main = false`: um envio à `main` **não**
+  publica sozinho. Deploy de produção continua manual (ver Deploy), com `ref: "ccr-e4cdcbe4-x9r4lu"` até a virada.
+  Na virada: tirar essa trava e passar a publicar da `main`.
 
 ## Como trabalhar com o usuário (Cássio)
 
