@@ -8,7 +8,7 @@ O card é a **negociação**; funil único Captação → Abordagem → Diagnós
 Decisões do usuário e regras de tela: [`docs/CRM-new.md`](docs/CRM-new.md).
 
 A versão antiga (Registrar visita, Hoje, Empresas, Painel e Ações em `/`) foi retirada em dez/2026. Os endereços antigos
-levam à tela equivalente em `/new` (`app/Ir.js`). As tabelas antigas (`leads`, `contatos`) ficam no banco, só como
+levam à tela equivalente em `/new` (`app/Ir.js`). As tabelas antigas (`leads`, `contatos`, `config`) ficam no banco, só como
 histórico; nada foi apagado.
 
 ## Telas (`app/new/`)
@@ -20,8 +20,7 @@ histórico; nada foi apagado.
 ## Código
 - `app/new/` telas; `app/new/_c/` componentes; `app/ui.js`, `app/componentes.js`, `app/CampoNumero.js` peças comuns.
 - `lib/novo/` lógica pura do CRM (testes em `test/novo.test.mjs`); `lib/datas.js`, `lib/agenda.js`, `lib/acoes.js`, `lib/numero.js`, `lib/supabase.js` comuns.
-- `lib/etapas.js`, `lib/painel.js`, `lib/pesquisa.js`, `lib/relacionamento.js`, `lib/situacao.js`: usados só pelo conector
-  do Claude (`supabase/functions/mcp`, que ainda lê as tabelas antigas). Saem quando o conector passar a ler as tabelas novas.
+- `supabase/functions/mcp`: conector do Claude (v2), sobre as tabelas do CRM; usa cópia de `lib/` em `mcp/lib/`.
 - `supabase/migrations/` todo o histórico do banco; `supabase/functions/` Edge Functions (`analise`, `cotacao`,
   `formalizar`, `mcp`, `notificar`, `resumo`).
 

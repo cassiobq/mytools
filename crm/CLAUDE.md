@@ -21,11 +21,16 @@ Leia também o `CLAUDE.md` da raiz (branch, jeito de trabalhar com o usuário, r
   repo:"mytools", ref:<branch>, sha:<commit>}` e `target:"production"`. URL: https://micro-crm-virid.vercel.app
 - Edge Functions: deploy com `deploy_edge_function`, arquivos inteiros. `relatorio` e `agenda` (versão antiga) saíram do
   repositório em dez/2026; se ainda aparecerem no Supabase, podem ser apagadas no painel.
-- Edge Function `mcp` (conector do Claude, OAuth do Supabase Auth; **ainda lê as tabelas antigas** `leads`/`contatos`,
-  falta passar para as tabelas do CRM novo): deploy com `verify_jwt: false` e TODOS os arquivos de
-  `crm/supabase/functions/mcp/` (inclusive `lib/`). A pasta `mcp/lib/` é cópia de `crm/lib/`: depois de mudar a lógica, rode
-  `node crm/scripts/copiar-lib-mcp.mjs` (o teste acusa cópia velha). Depois do deploy, baixe com `get_edge_function` e compare.
-  Cabeçalhos HTTP (ex.: WWW-Authenticate) só com ASCII: acento faz o cabeçalho sumir.
+- Edge Function `mcp` (conector do Claude, v2 desde 07/12/2026; OAuth do Supabase Auth, tudo com o login do usuário e RLS):
+  lê e grava nas tabelas do CRM novo. Ações: `agenda`, `buscar`, `ficha`, `numeros` (leitura) e `nova_negociacao`,
+  `registrar_contato`, `remarcar`, `marcar_venda`, `marcar_perda` (gravação; ids estáveis por `id_operacao`; Regra nº 1).
+  A pasta `mcp/lib/` é cópia de `crm/lib/` (lista em `scripts/copiar-lib-mcp.mjs`): depois de mudar a lógica, rode
+  `node crm/scripts/copiar-lib-mcp.mjs` (o teste acusa cópia velha). Testes: `test/mcp.test.mjs` (Brasília e UTC).
+  **Deploy:** o pacote passa de 60 KB, então a função publicada é só o `index.ts` com uma diferença do repositório: importa
+  `tratarCorpo` de `https://raw.githubusercontent.com/cassiobq/mytools/<sha>/crm/supabase/functions/mcp/protocolo.js`
+  (commit já enviado e testado; os imports relativos vêm do mesmo commit). Para atualizar: envie o commit, troque o
+  `<sha>` e faça `deploy_edge_function` (`verify_jwt: false`). Teste com o token da conta de teste (`tools/list` e uma
+  gravação com nome começando com `_`). Cabeçalhos HTTP (ex.: WWW-Authenticate) só com ASCII: acento faz o cabeçalho sumir.
 - O service worker (`crm/public/sw.js`) precisa de `VERSAO` nova e da lista `PAGINAS` atualizada quando
   uma tela nova é criada.
 
@@ -67,4 +72,5 @@ Especificação e decisões do usuário: `crm/docs/CRM-new.md` (não reabrir sem
 
 **Secretária CRM** (Claude no celular como interface do CRM): especificação em
 `crm/docs/PRD-secretaria-crm.md` (decisões do usuário já fechadas — não reabrir sem motivo).
-Comece pela etapa 0 e pare para aprovação ao fim de cada etapa.
+Comece pela etapa 0 e pare para aprovação ao fim de cada etapa. O PRD foi escrito para o modelo antigo (leads/visitas);
+o conector v2 (dez/2026) já cobre o básico sobre as negociações. Antes de seguir o PRD, alinhe com o usuário o que ainda falta.
