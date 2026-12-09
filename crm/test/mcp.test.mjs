@@ -14,6 +14,14 @@ function bancoFalso({ falharNa = null } = {}) {
   let upserts = 0;
   const sb = {
     t,
+    rpc(nome, { p_id }) {
+      if (nome !== 'excluir_negociacao') throw new Error(`rpc ${nome}?`);
+      if (!t.negociacoes.has(p_id)) return Promise.resolve({ data: false, error: null });
+      for (const n of t.negociacoes.values()) { if (n.retomada_de === p_id) n.retomada_de = null; if (n.veio_de === p_id) n.veio_de = null; }
+      for (const [k, i] of t.interacoes) if (i.negociacao_id === p_id) t.interacoes.delete(k);
+      t.negociacoes.delete(p_id);
+      return Promise.resolve({ data: true, error: null });
+    },
     from(tabela) {
       return {
         select() {
@@ -39,8 +47,8 @@ function bancoFalso({ falharNa = null } = {}) {
 }
 const AGORA = new Date('2026-11-11T13:00:00Z'); // quarta, 10h em Brasília
 let n = 0;
-async function chamar(sb, name, args, agora = AGORA) {
-  const r = await tratar({ jsonrpc: '2.0', id: ++n, method: 'tools/call', params: { name, arguments: args } }, { sb, agora });
+async function chamar(sb, name, args, agora = AGORA, extra = {}) {
+  const r = await tratar({ jsonrpc: '2.0', id: ++n, method: 'tools/call', params: { name, arguments: args } }, { sb, agora, uid: USER, ...extra });
   assert.ok(r.result, JSON.stringify(r));
   return r.result.isError ? { erro: r.result.content[0].text } : r.result.structuredContent;
 }
@@ -60,7 +68,10 @@ test('protocolo: initialize, lista de ações e lote', async () => {
   assert.match(ini.result.instructions, /negociação/);
   const lista = await tratar({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, { sb });
   assert.deepEqual(lista.result.tools.map((t) => t.name),
-    ['agenda', 'buscar', 'ficha', 'numeros', 'nova_negociacao', 'registrar_contato', 'remarcar', 'marcar_venda', 'marcar_perda']);
+    ['agenda', 'buscar', 'ficha', 'numeros', 'nova_negociacao', 'registrar_contato', 'remarcar', 'marcar_venda', 'marcar_perda',
+      'editar_negociacao', 'editar_pessoa', 'editar_empresa', 'editar_anotacao', 'apoio', 'levar_adiante', 'reabrir', 'excluir_negociacao',
+      'lancar_diario', 'ver_diario', 'ver_ajustes', 'ajustes', 'nova_acao_vendas']);
+  assert.equal(lista.result.tools.find((t) => t.name === 'excluir_negociacao').annotations.destructiveHint, true);
   assert.equal(await tratarCorpo([{ jsonrpc: '2.0', method: 'notifications/initialized' }], { sb }), null);
   const desconhecida = await tratar({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'registrar_visita' } }, { sb });
   assert.equal(desconhecida.error.code, -32602);
@@ -224,4 +235,169 @@ test('nomes parecidos', () => {
   assert.ok(parecido('Transportes Boa Viagem', 'TRANSPORTES BOA VIAGEM LTDA'));
   assert.ok(parecido('Rafael Souza', 'Rafael Sousa'));
   assert.ok(!parecido('Ana', 'Bruno'));
+});
+
+const HTML_COTACAO = readFileSync(new URL('./fixtures/cotacao-exemplo.html', import.meta.url), 'utf8');
+
+test('editar negociação: campos, veículos, cotação pelo link e ditada', async () => {
+  const sb = bancoFalso();
+  const id = (await chamar(sb, 'nova_negociacao', { pessoa_nome: 'Ana Lima', contexto: 'PF', proximo_tipo: 'ligacao', proximo_data: '2026-11-20' })).negociacao.negociacao_id;
+  const nada = await chamar(sb, 'editar_negociacao', { negociacao_id: id });
+  assert.equal(nada.salvo, false);
+  const e = await chamar(sb, 'editar_negociacao', { negociacao_id: id, titulo: 'Ana Lima (Hilux)', contexto: 'PF+PJ',
+    veiculos: [{ descricao: 'Hilux', qtd: 1, uso: 'pessoal', placa: 'abc1d23' }], valor_mensal: 380 });
+  assert.equal(e.salvo, true);
+  const n1 = sb.t.negociacoes.get(id);
+  assert.equal(n1.titulo, 'Ana Lima (Hilux)');
+  assert.equal(n1.contexto, 'PF+PJ');
+  assert.equal(n1.veiculos[0].placa, 'ABC1D23');
+  assert.equal(n1.valor_mensal, 380);
+  assert.equal(n1.etapa, 'abordagem'); // o resto não muda
+  assert.equal(n1.proximo_data, '2026-11-20');
+  const ruim = await chamar(sb, 'editar_negociacao', { negociacao_id: id, link_cotacao: 'https://exemplo.com/x' });
+  assert.match(ruim.erro, /cotação da VALLE/);
+  const buscar = async (url) => ({ ok: true, status: 200, text: async () => HTML_COTACAO, url });
+  const c = await chamar(sb, 'editar_negociacao', { negociacao_id: id, link_cotacao: 'https://checkout.cotacao.me/abc' }, AGORA, { buscar });
+  assert.equal(c.salvo, true, JSON.stringify(c));
+  assert.ok(c.cotacao_lida[0].plano);
+  assert.equal(sb.t.negociacoes.get(id).cotacoes.length, 1);
+  assert.equal(sb.t.negociacoes.get(id).valor_mensal, 380); // já tinha: não troca
+  const fora = await chamar(sb, 'editar_negociacao', { negociacao_id: id, link_cotacao: 'https://checkout.cotacao.me/abc' }, AGORA,
+    { buscar: async () => ({ ok: false, status: 404, text: async () => '' }) });
+  assert.match(fora.erro, /404/);
+  await chamar(sb, 'editar_negociacao', { negociacao_id: id, cotacao_plano: 'Ouro', cotacao_mensalidade: 410.5 });
+  const f = await chamar(sb, 'ficha', { negociacao_id: id });
+  assert.equal(f.cotacoes, 2);
+  const ditada = sb.t.negociacoes.get(id).cotacoes[1];
+  assert.deepEqual([ditada.plano, ditada.mensalidade, ditada.criada_em], ['Ouro', 410.5, '2026-11-11T10:00']);
+});
+
+test('editar pessoa, empresa e anotação; apoio; reabrir', async () => {
+  const sb = bancoFalso();
+  const r0 = await chamar(sb, 'nova_negociacao', NOVA);
+  const id = r0.negociacao.negociacao_id;
+  const f = await chamar(sb, 'ficha', { negociacao_id: id });
+  const p = await chamar(sb, 'editar_pessoa', { pessoa_id: f.pessoas[0].id, whatsapp: '64988887777', papel: 'dono' });
+  assert.equal(p.salvo, true);
+  assert.equal(sb.t.pessoas.get(f.pessoas[0].id).whatsapp, '64988887777');
+  assert.equal(sb.t.pessoas.get(f.pessoas[0].id).nome, 'Rafael Souza');
+  const vaz = await chamar(sb, 'editar_pessoa', { pessoa_id: f.pessoas[0].id, nome: ' ' });
+  assert.match(vaz.erro, /vazio/);
+  const e = await chamar(sb, 'editar_empresa', { empresa_id: f.empresa.id, cnpj: '12345678000199', situacao: { veiculos: 3, seguradora: 'Porto', vencimento: '2027-02' } });
+  assert.equal(e.salvo, true);
+  assert.deepEqual(sb.t.empresas.get(f.empresa.id).situacao, { veiculos: 3, seguradora: 'Porto', vencimento: '2027-02-01' });
+  const iid = f.historico[0].interacao_id;
+  const a = await chamar(sb, 'editar_anotacao', { interacao_id: iid, anotacao: 'Tem 3 caminhões, sem proteção nenhuma.', so_para_mim: true });
+  assert.equal(a.salvo, true);
+  const i = sb.t.interacoes.get(iid);
+  assert.equal(i.anotacao, 'Tem 3 caminhões, sem proteção nenhuma.');
+  assert.equal(i.anotacao_bruta, 'Tem 3 caminhões sem proteção.'); // a primeira versão fica guardada
+  assert.equal(i.privada, true);
+  const ap = await chamar(sb, 'apoio', { negociacao_id: id, texto: 'Frota de 3, decisor viaja' });
+  assert.equal(ap.salvo, true);
+  assert.equal(sb.t.negociacoes.get(id).apoio, 'Frota de 3, decisor viaja');
+  await chamar(sb, 'apoio', { negociacao_id: id, resolvido: true });
+  assert.equal(sb.t.negociacoes.get(id).apoio, null);
+  const ja = await chamar(sb, 'reabrir', { negociacao_id: id });
+  assert.equal(ja.salvo, false);
+  await chamar(sb, 'marcar_perda', { negociacao_id: id, motivo: 'Preço' });
+  const re = await chamar(sb, 'reabrir', { negociacao_id: id });
+  assert.equal(re.salvo, true);
+  assert.equal(sb.t.negociacoes.get(id).status, 'aberta');
+  assert.equal(sb.t.negociacoes.get(id).motivo_perda, null);
+});
+
+test('levar adiante: um card e todos os de meses anteriores', async () => {
+  const sb = bancoFalso();
+  const id = (await chamar(sb, 'nova_negociacao', NOVA)).negociacao.negociacao_id;
+  const l = await chamar(sb, 'levar_adiante', { negociacao_id: id });
+  assert.equal(l.salvo, true);
+  assert.equal(sb.t.negociacoes.get(id).mes, '2026-12-01');
+  assert.equal(sb.t.negociacoes.get(id).proximo_data, '2026-12-01'); // 1º dia útil de dez/2026 (terça)
+  const passado = await chamar(sb, 'levar_adiante', { negociacao_id: id, mes: '2026-10' });
+  assert.match(passado.erro, /já passou/);
+  // Em janeiro, o card de dezembro (e outro de novembro) vão todos para janeiro.
+  const id2 = (await chamar(sb, 'nova_negociacao', { pessoa_nome: 'Bruno Melo', contexto: 'PF', proximo_tipo: 'ligacao', proximo_data: '2026-11-25' })).negociacao.negociacao_id;
+  const jan = new Date('2027-01-12T13:00:00Z');
+  const t = await chamar(sb, 'levar_adiante', { todos_de_meses_anteriores: true }, jan);
+  assert.equal(t.levadas.length, 2);
+  assert.equal(sb.t.negociacoes.get(id).mes, '2027-01-01');
+  assert.equal(sb.t.negociacoes.get(id2).mes, '2027-01-01');
+  const nada = await chamar(sb, 'levar_adiante', { todos_de_meses_anteriores: true }, jan);
+  assert.equal(nada.salvo, false);
+});
+
+test('excluir: sem confirmação só mostra; com o título apaga card e histórico', async () => {
+  const sb = bancoFalso();
+  const id = (await chamar(sb, 'nova_negociacao', NOVA)).negociacao.negociacao_id;
+  const outra = (await chamar(sb, 'nova_negociacao', { pessoa_nome: 'Ana Lima', contexto: 'PF', proximo_tipo: 'ligacao', proximo_data: '2026-11-20' })).negociacao.negociacao_id;
+  const v = await chamar(sb, 'excluir_negociacao', { negociacao_id: id });
+  assert.equal(v.excluido, false);
+  assert.equal(v.confirmar.titulo, 'Transportes Boa Viagem');
+  const errado = await chamar(sb, 'excluir_negociacao', { negociacao_id: id, confirmacao_titulo: 'Ana Lima' });
+  assert.equal(errado.excluido, false);
+  assert.ok(sb.t.negociacoes.has(id));
+  const x = await chamar(sb, 'excluir_negociacao', { negociacao_id: id, confirmacao_titulo: 'transportes boa viagem' });
+  assert.equal(x.excluido, true);
+  assert.ok(!sb.t.negociacoes.has(id));
+  assert.equal(linhas(sb, 'interacoes').filter((i) => i.negociacao_id === id).length, 0);
+  assert.equal(linhas(sb, 'pessoas').length, 2); // pessoa e empresa ficam
+  assert.ok(sb.t.negociacoes.has(outra));
+});
+
+test('diário: despesa, atividade, correção e leitura', async () => {
+  const sb = comAcao(bancoFalso());
+  const semValor = await chamar(sb, 'lancar_diario', { tipo: 'combustivel' });
+  assert.deepEqual(semValor.falta, ['valor (R$)']);
+  const d = await chamar(sb, 'lancar_diario', { tipo: 'combustivel', valor: 150 });
+  assert.equal(d.salvo, true);
+  const [l] = linhas(sb, 'diario');
+  assert.equal(l.data, '2026-11-11');
+  assert.equal(l.cidade, 'Rio Verde');
+  assert.equal(l.acao_id, 'a1');
+  assert.equal(l.criado_em, '2026-11-11T13:00:00.000Z');
+  const fut = await chamar(sb, 'lancar_diario', { tipo: 'pedagio', valor: 12, data: '2026-11-12' });
+  assert.match(fut.erro, /futuro/);
+  const at = await chamar(sb, 'lancar_diario', { tipo: 'atividade', descricao: 'Treinamento na sede', data: '2026-11-10', so_para_mim: true });
+  assert.equal(at.salvo, true);
+  assert.equal(linhas(sb, 'diario').find((x) => x.tipo === 'atividade').acao_id, null); // outro dia: sem ação
+  const c = await chamar(sb, 'lancar_diario', { diario_id: l.id, valor: 180 });
+  assert.equal(c.salvo, true);
+  assert.equal(linhas(sb, 'diario').length, 2);
+  assert.equal(sb.t.diario.get(l.id).valor, 180);
+  assert.equal(sb.t.diario.get(l.id).tipo, 'combustivel');
+  const v = await chamar(sb, 'ver_diario', {});
+  assert.equal(v.periodo.de, '2026-11-01');
+  assert.equal(v.total_despesas, 180);
+  assert.equal(v.lancamentos.length, 2);
+});
+
+test('ajustes: meta do mês, taxas, adesão, blocos; nova ação de vendas', async () => {
+  const sb = comAcao(bancoFalso());
+  const nada = await chamar(sb, 'ajustes', {});
+  assert.equal(nada.salvo, false);
+  const a = await chamar(sb, 'ajustes', { meta_placas: 12, taxas_pct: { venda: 80 }, adesao_padrao: 450, blocos: { presencial: ['08:00', '12:00'] }, nome_consultor: 'Cássio' });
+  assert.equal(a.salvo, true, JSON.stringify(a));
+  const cfg = sb.t.config_new.get(USER);
+  assert.equal(cfg.metas.meses['2026-11-01'].placas, 12);
+  assert.equal(cfg.metas.meses['2026-11-01'].taxas.venda, 0.8);
+  assert.equal(cfg.metas.adesao_padrao, 450);
+  assert.deepEqual(cfg.blocos.presencial, ['08:00', '12:00']);
+  assert.deepEqual(cfg.blocos.escritorio, ['14:00', '17:00']);
+  assert.equal(a.ajustes.meta.placas, 12);
+  const dez = await chamar(sb, 'ajustes', { meta_mes: '2026-12', meta_placas: 15 });
+  assert.equal(dez.salvo, true);
+  assert.equal(sb.t.config_new.get(USER).metas.meses['2026-11-01'].placas, 12); // um mês não mexe no outro
+  assert.equal(sb.t.config_new.get(USER).nome_consultor, 'Cássio');
+  const ruim = await chamar(sb, 'ajustes', { blocos: { presencial: ['12:00', '08:00'] } });
+  assert.match(ruim.erro, /início antes do fim/);
+  const ver = await chamar(sb, 'ver_ajustes', { mes: '2026-12' });
+  assert.equal(ver.meta.placas, 15);
+  assert.equal(ver.acao_de_vendas_ativa.cidade, 'Rio Verde');
+  const ac = await chamar(sb, 'nova_acao_vendas', { cidade: 'Jataí', endereco: 'Centro' });
+  assert.equal(ac.salvo, true);
+  assert.equal(ac.finalizadas, 1);
+  assert.ok(sb.t.acoes.get('a1').finalizada_em);
+  const nova = await chamar(sb, 'nova_negociacao', { pessoa_nome: 'Carlos Dias', contexto: 'PF', proximo_tipo: 'ligacao', proximo_data: '2026-11-20' });
+  assert.equal(sb.t.negociacoes.get(nova.negociacao.negociacao_id).acao_id, linhas(sb, 'acoes').find((x) => x.cidade === 'Jataí').id);
 });

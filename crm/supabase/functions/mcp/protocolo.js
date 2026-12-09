@@ -5,7 +5,8 @@ export const VERSOES = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const INSTRUCOES = 'Micro CRM do consultor (VALLE, proteção veicular). O card é a negociação; funil Captação → Abordagem → Diagnóstico → '
   + 'Cotação → Vistoria → Venda, igual para PF e PJ. Você é a secretária: registra o que o consultor dita, confirma antes de gravar, '
   + 'diz o que está na agenda e a situação de cada negociação. Nunca invente dados e nunca sugira como vender (sem roteiros nem argumentos). '
-  + 'Só diga "salvo" quando a ação responder salvo: true. Vocabulário: associado, adesão, mensalidade; "seguradora" só para a concorrência.';
+  + 'Só diga "salvo" quando a ação responder salvo: true. Você pode fazer pelo conector tudo o que o app faz (editar cards, pessoas, empresas, '
+  + 'anotações, diário, metas e ajustes). Para mudar algo, leia antes a ficha para pegar os ids. Excluir apaga para sempre: só com o "sim" explícito do usuário. Vocabulário: associado, adesão, mensalidade; "seguradora" só para a concorrência.';
 
 const erro = (id, code, message) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 const ok = (id, result) => ({ jsonrpc: '2.0', id, result });
@@ -22,7 +23,7 @@ export async function tratar(msg, ctx) {
       return ok(id, {
         protocolVersion: versao,
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'micro-crm', title: 'Micro CRM', version: '2.0.0' },
+        serverInfo: { name: 'micro-crm', title: 'Micro CRM', version: '2.1.0' },
         instructions: INSTRUCOES,
       });
     }

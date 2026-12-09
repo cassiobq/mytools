@@ -22,8 +22,12 @@ Leia também o `CLAUDE.md` da raiz (branch, jeito de trabalhar com o usuário, r
 - Edge Functions: deploy com `deploy_edge_function`, arquivos inteiros. `relatorio` e `agenda` (versão antiga) saíram do
   repositório em dez/2026; se ainda aparecerem no Supabase, podem ser apagadas no painel.
 - Edge Function `mcp` (conector do Claude, v2 desde 07/12/2026; OAuth do Supabase Auth, tudo com o login do usuário e RLS):
-  lê e grava nas tabelas do CRM novo. Ações: `agenda`, `buscar`, `ficha`, `numeros` (leitura) e `nova_negociacao`,
-  `registrar_contato`, `remarcar`, `marcar_venda`, `marcar_perda` (gravação; ids estáveis por `id_operacao`; Regra nº 1).
+  lê e grava nas tabelas do CRM novo. v2.1 (09/12/2026, pedido do usuário: "permissão total", tudo o que o app faz):
+  leitura `agenda`, `buscar`, `ficha`, `numeros`, `ver_diario`, `ver_ajustes`; gravação `nova_negociacao`, `registrar_contato`,
+  `remarcar`, `marcar_venda`, `marcar_perda`, `editar_negociacao` (inclui cotação por link ou ditada), `editar_pessoa`,
+  `editar_empresa`, `editar_anotacao`, `apoio`, `levar_adiante`, `reabrir`, `lancar_diario`, `ajustes`, `nova_acao_vendas`
+  (ids estáveis por `id_operacao`; Regra nº 1) e `excluir_negociacao` (rpc `excluir_negociacao`; só apaga com
+  `confirmacao_titulo` igual ao título, depois do "sim" do usuário). Ficam só na tela: notificações e link dos gestores.
   A pasta `mcp/lib/` é cópia de `crm/lib/` (lista em `scripts/copiar-lib-mcp.mjs`): depois de mudar a lógica, rode
   `node crm/scripts/copiar-lib-mcp.mjs` (o teste acusa cópia velha). Testes: `test/mcp.test.mjs` (Brasília e UTC).
   **Deploy:** o pacote passa de 60 KB, então a função publicada é só o `index.ts` com uma diferença do repositório: importa

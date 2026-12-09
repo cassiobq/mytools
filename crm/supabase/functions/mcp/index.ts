@@ -55,7 +55,7 @@ Deno.serve(async (req) => {
   let corpo: unknown;
   try { corpo = await req.json(); } catch { return json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'JSON inválido.' } }, 400); }
 
-  const resposta = await tratarCorpo(corpo, { sb, agora: new Date() });
+  const resposta = await tratarCorpo(corpo, { sb, uid: u.user.id, agora: new Date() });
   if (resposta === null) return new Response(null, { status: 202, headers: CORS });
   return json(resposta);
 });

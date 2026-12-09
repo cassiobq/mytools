@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ARQUIVOS_LIB_MCP = ['datas.js', 'agenda.js', 'novo/funil.js', 'novo/tempo.js', 'novo/agenda.js', 'novo/operacoes.js',
-  'novo/dashboard.js', 'novo/metas.js', 'novo/painel.js'];
+  'novo/dashboard.js', 'novo/metas.js', 'novo/painel.js', 'novo/cotacao.js', 'acoes.js'];
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const destino = join(raiz, 'supabase/functions/mcp/lib');
 
